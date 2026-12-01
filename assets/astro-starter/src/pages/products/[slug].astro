@@ -13,6 +13,7 @@ import { Image, getImage } from 'astro:assets';
 import { render } from 'astro:content';
 import ContentBody from '../../components/ContentBody.astro';
 import { localShare } from '../../lib/share';
+import { notInBody } from '../../lib/body-images';
 // Catalog is a build-time snapshot in either output mode.
 // For live CMS SSR, replace this route's fetching and 404/5xx handling together.
 export const prerender = true;
@@ -24,7 +25,16 @@ const { product, locale = i18n.defaultLocale } = Astro.props;
 const t = useUi(locale);
 const url = canonicalUrl(productPath(product.slug, locale), settings.site);
 const localProducts = getCatalog(locale).products;
+// relatedSlugs hold default-language slugs. Local products pair translations by key, so look the key up in the
+// default language and show this language's version (or nothing); CMS products keep matching by slug.
+const defaultProducts = getCatalog(i18n.defaultLocale).products;
+const relatedOf = (slug: string) => {
+  if (!product.localEntry) return localProducts.find(p => p.slug === slug);
+  const key = defaultProducts.find(p => p.slug === slug)?.key;
+  return key ? localProducts.find(p => p.key === key) : undefined;
+};
 const localImages = product.images ?? [];
+const shownImages = notInBody(localImages, product.localEntry?.body);
 const optimized = await Promise.all(localImages.map(image => getImage({ src: image.src, width: Math.min(960, image.src.width), format: image.src.format === 'svg' ? 'svg' : 'webp', quality: 80 })));
 const images = [...optimized.map(image => canonicalUrl(image.src, settings.site)), ...(product.media?.filter(media => media.type === 'image').map(media => media.url) ?? [])];
 const Content = product.localEntry ? (await render(product.localEntry)).Content : null;
@@ -46,7 +56,7 @@ const schema = [
   <PageHeader title={product.title} description={product.description} />
   <section class="section">
     <Container>
-      {localImages.map((image, index) => <Image src={image.src} alt={image.alt} format={image.src.format === 'svg' ? 'svg' : 'webp'} quality={80}
+      {shownImages.map((image, index) => <Image src={image.src} alt={image.alt} format={image.src.format === 'svg' ? 'svg' : 'webp'} quality={80}
         width={Math.min(960, image.src.width)} widths={[320, 640, 960].filter(width => width <= image.src.width)}
         sizes="(max-width: 1024px) 92vw, 960px" class="mb-6 h-auto max-w-full rounded-lg"
         loading={index === 0 ? 'eager' : 'lazy'} fetchpriority={index === 0 ? 'high' : undefined} />)}
@@ -62,7 +72,7 @@ const schema = [
       </section> : null}
       {product.contentHtml?.includes('data-hls') && <HlsVideo />}
       {product.attachments?.map(media => <p class="mt-4"><a class="underline" href={media.url}>{media.alt || media.name || t.products.download}</a></p>)}
-      {product.relatedSlugs?.map(slug => localProducts.find(p => p.slug === slug)).filter(Boolean).map(related => <p class="mt-4"><a class="underline" href={productPath(related!.slug, locale)}>{related!.title}</a></p>)}
+      {product.relatedSlugs?.map(relatedOf).filter(Boolean).map(related => <p class="mt-4"><a class="underline" href={productPath(related!.slug, locale)}>{related!.title}</a></p>)}
       <a class="button mt-8" href={localePath('/contact/', locale)}>{t.products.discuss}</a>
     </Container>
   </section>

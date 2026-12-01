@@ -129,7 +129,11 @@ globalThis.fetch = async input => {
       await writeFile(join(work, 'src/content/articles/en/local-guide.md'), markdown({ ...article, images: [svgImage], updatedAt: '2026-01-05',
         seoTitle: 'Finished SEO title', ogTitle: 'Share title', ogDescription: 'Share description.', ogImage: fixtureImage.src }, linked));
       await writeFile(join(work, 'src/content/articles/de/ratgeber.md'), markdown({ ...article, slug: 'ratgeber-für-pumpen', title: 'Lokaler Ratgeber', images: [{ ...fixtureImage, alt: 'Neutrale Illustration' }], ogImage: null }, linked));
-      await writeFile(join(work, 'src/content/articles/en/undated-guide.md'), markdown({ key: 'undated-guide', slug: 'undated-guide', title: 'Undated guide', description: 'No date or German translation.' }));
+      // relatedSlugs hold default-language slugs; a translated product links to that product's version in its own language.
+      await writeFile(join(work, germanFile), germanProduct.replace('slug: muster-bauteil', 'slug: muster-bauteil-für-pumpen').replace('---\n\n', 'relatedSlugs:\n  - sample-component\n---\n\n').replace('---\r\n\r\n', 'relatedSlugs:\r\n  - sample-component\r\n---\r\n\r\n'));
+      // An image listed in frontmatter that the body also shows is rendered once (in the body) but still feeds Article.image.
+      await writeFile(join(work, 'src/content/articles/en/undated-guide.md'), markdown({ key: 'undated-guide', slug: 'undated-guide', title: 'Undated guide', description: 'No date or German translation.', images: [fixtureImage] },
+        '## Markdown fixture\n\nThis is **real Markdown** in a local content collection.\n\n![In the body](../../../assets/products/sample-component.png)'));
       // A second gallery image must stay lazy while the first is prioritized.
       await writeFile(join(work, englishFile), englishProduct.replace(fixtureImage.src, svgImage.src).replace('---\n\n##', '  - src: ../../../assets/products/sample-component.png\n    alt: Additional illustration\n---\n\n##').replace('---\r\n\r\n##', '  - src: ../../../assets/products/sample-component.png\r\n    alt: Additional illustration\r\n---\r\n\r\n##'));
     }
@@ -203,7 +207,9 @@ globalThis.fetch = async input => {
         }
       }
       if (config.content.source === 'local') {
-        const images = tags.filter(tag => tag.name === 'img');
+        // Template <Image> output (eager first image, srcset, sizes); images inside the Markdown body are Astro's own rendering.
+        const bodyStart = tags.findIndex(tag => 'data-content-body' in tag.attrs);
+        const images = tags.filter((tag, i) => tag.name === 'img' && (bodyStart < 0 || i < bodyStart));
         for (const [index, image] of images.entries()) {
           const format = image.attrs.src.endsWith('.svg') ? 'svg' : 'webp';
           assert.ok(image.attrs.src.startsWith('/_astro/') && image.attrs.src.endsWith(`.${format}`));
@@ -333,6 +339,11 @@ globalThis.fetch = async input => {
         assert.deepEqual(bodyLinks(enArticle), ['/articles/local-guide/#part', '/articles/undated-guide/', '/contact/', '/files/sheet.pdf']);
         assert.deepEqual(bodyLinks(deArticle), [`${deArticle}#part`, '/articles/undated-guide/', '/de/contact/', '/files/sheet.pdf']);
         assert.ok(!htmlPages.has('/de/articles/undated-guide/'));
+        const bodyImage = htmlPages.get('/articles/undated-guide/');
+        assert.equal(bodyImage.tags.filter(tag => tag.name === 'img' && tag.attrs.src.includes('/sample-component.')).length, 1, 'image shown once');
+        assert.ok(bodyImage.graph.find(node => node['@type'] === 'Article').image?.length, 'still the structured-data image');
+        const deSample = [...htmlPages.keys()].find(path => path.startsWith('/de/products/muster'));
+        assert.ok(htmlPages.get(deSample).tags.some(tag => tag.name === 'a' && tag.attrs.href === deSample), 'related product resolved by key to this language');
         assert.ok(!alternates('/articles/undated-guide/').some(link => link.hreflang === 'de'));
         assert.deepEqual(htmlPages.get('/articles/undated-guide/').switchLinks.map(link => link.href), ['/articles/undated-guide/', '/de/']);
         assert.equal(htmlPages.get('/products/sample-component/').tags.filter(tag => tag.name === 'img').length, 2);

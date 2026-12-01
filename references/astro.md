@@ -30,7 +30,9 @@
 
 - 位置：`src/content/<products|articles>/<语言代码>/<文件>.md`，标准 Markdown（不用 MDX）。同一内容的各语言版本共用 `key`；slug 可以相同也可以各语言不同。
 - 图片：放 `src/assets/` 下，正文用标准 Markdown 图片语法、相对本文件的路径（`![alt](../../../assets/articles/x.png)`），头部图片字段同样写相对路径。正文不写 HTML `<img>`（Astro 不处理）。
-- 下载文件（PDF 等）：放 `public/files/`，链接写 `/files/<文件名>`。
+- 下载文件（PDF 等）：放 `public/files/`，链接写 `/files/<文件名>`（产品头部 attachments 的 url 同样写这个地址）。
+- 产品相关推荐 relatedSlugs：写默认语言的 slug；译文页面按 key 找到对应产品在本语言的版本显示，没有本语言版本就不显示。
+- 头部 images 里的图如果正文里也出现了（同一个源文件），详情页正文上方不再重复显示，但卡片和结构化数据照样用它。
 - 正文里指向本站页面的链接：任何语言都写默认语言的路由（如 `/products/x/`）。非默认语言页面渲染时，目标页有本语言版本就自动换成本语言地址，没有就保留默认语言地址；`/files/…`、外链和锚点不动。
 - 社媒分享：可选的 ogTitle、ogDescription、ogImage（`src/assets/` 下图片的相对路径）。ogImage 写 `null` 表示这一页不出分享图；不写这个字段时用全站默认分享图。分享图保持原格式输出，不转 WebP。
 - canonical、hreflang、sitemap、结构化数据由模板按页面清单生成，内容文件里不写。
