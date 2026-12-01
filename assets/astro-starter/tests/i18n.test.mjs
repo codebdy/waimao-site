@@ -92,12 +92,11 @@ function sitemapLocations(xml) {
   new Parser({ onopentag(name) { inLoc = name === 'loc'; }, ontext(text) { if (inLoc) urls.push(text); }, onclosetag() { inLoc = false; } }, { xmlMode: true }).end(xml);
   return urls;
 }
-test('sitemap lists both real language paths once, and indexable=false lists none', () => {
+test('sitemap lists both real language paths once', () => {
   const paths = pages.filter(page => !page.noindex).map(page => page.path);
-  assert.deepEqual(sitemapLocations(sitemapXml([...paths, paths[0]], site, true)), paths.map(path => `${site}${path}`));
-  assert.deepEqual(sitemapLocations(sitemapXml(paths, site, false)), []);
-  assert.equal(sitemapXml(['/products/a&b/'], site, true).includes('a&amp;b'), true);
-  assert.equal(sitemapXml(paths, site, true).includes('/de/products/valve/'), false);
+  assert.deepEqual(sitemapLocations(sitemapXml([...paths, paths[0]], site)), paths.map(path => `${site}${path}`));
+  assert.equal(sitemapXml(['/products/a&b/'], site).includes('a&amp;b'), true);
+  assert.equal(sitemapXml(paths, site).includes('/de/products/valve/'), false);
 });
 
 test('consent uses page language and one root-path cookie across languages', () => {

@@ -33,7 +33,6 @@ if (defaultImage && defaultImage.protocol !== 'https:' && defaultImage.origin !=
   throw new Error('ogImage must be a public asset path or an absolute HTTPS URL.');
 }
 const shareImage = share?.image === undefined ? defaultImage?.href ?? null : share.image;
-const indexable = settings.indexable && !noindex;
 const graph = [
   { '@type': 'Organization', '@id': `${root}#organization`, name: settings.name, url: root },
   { '@type': 'WebSite', '@id': `${root}#website`, name: settings.name, url: root, publisher: { '@id': `${root}#organization` } },
@@ -49,7 +48,7 @@ const graph = [
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{fullTitle || `${title} | ${settings.name}`}</title>
     <meta name="description" content={description} />
-    <meta name="robots" content={indexable ? 'index, follow' : 'noindex, follow'} />
+    <meta name="robots" content={noindex ? 'noindex, follow' : 'index, follow'} />
     {!noindex && <link rel="canonical" href={canonical} />}
     {alternates.map(item => <link rel="alternate" hreflang={item.hreflang} href={item.href} />)}
     <meta property="og:type" content="website" />
@@ -82,7 +81,6 @@ const graph = [
           <a class="underline" href={localePath('/privacy-policy/', locale)}>{t.privacy.title}</a>
           {settings.cookieConsent.enabled && <button type="button" class="cursor-pointer underline" data-cookie-preferences>{t.cookie.settings}</button>}
         </div>
-        {!settings.indexable && <p class="text-muted">{t.footer.demo}</p>}
       </Container>
     </footer>
     <CookieConsent locale={locale} />

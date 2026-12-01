@@ -30,7 +30,7 @@ content.source、output、deployTarget、inquiry.provider 四项独立。RXCMS �
 
 ## 网站与内容配置
 
-编辑 site.config.mjs 中已有字段：site 为实际正式根网址，name、description、language、email 为真实资料。当前只支持根域部署；子目录部署需另改链接、base 和 canonical。indexable 默认 false：演示页 noindex、sitemap 空，robots 允许读取 noindex。它不是访问保护；补齐内容和隐私页后才开启收录。
+编辑 site.config.mjs 中已有字段：site 为实际正式根网址，name、description、language、email 为真实资料。当前只支持根域部署；子目录部署需另改链接、base 和 canonical。整站收录开关只有一处：`src/pages/robots.txt.ts` 里的 `allowIndexing`，默认 false（robots.txt 输出 `Disallow: /`，不让搜索引擎抓取演示内容）。补齐真实内容和隐私页、正式域名可访问后改成 true，robots.txt 才放行并列出 sitemap。它不是访问保护。个别页面不想被收录（404、空文章列表、CMS 里标了 noindex 的条目）由页面自己输出 noindex，与这个开关无关。
 
 `public/favicon.svg` 是中性的占位小图标，上线前须替换成客户自己的图标。可选 `ogImage` 默认为空；需要社交分享图时，填 public 下的路径（例如 `/share.jpg`，不写 public 前缀）或完整 HTTPS 图片地址。路径会按 `site` 域名生成绝对地址；不填就不输出 og:image 或大图卡片标签，没有默认分享图。文章和产品详情包含面包屑结构化数据；文章只使用已有发布日期，产品只使用已有图片，不编造作者、价格或评价。
 

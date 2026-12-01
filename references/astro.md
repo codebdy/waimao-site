@@ -18,7 +18,7 @@
 
 模板包含首页、产品列表与详情、文章列表/详情、联系页、隐私页、404、robots、sitemap，以及共用页面壳和 SEO 输出。默认本地演示产品；content.source=rxcms 时使用已提供的构建期产品/文章适配，wordpress 为标准文章实验接入。本地 static 站已支持多语言；RXCMS、WordPress 内容源及 server 的多语言需要单独接入，配置多种语言时会明确报错。可按 [inquiry](inquiry.md) 添加 static 独立询盘函数，按 [consent](consent.md) 配置同意框。模板不等于已连接客户 CMS 或经过真实表单/邮件验收的上线客户站。
 
-本地产品在 `src/content/products/<语言>/<文件>.md`，文章在 `src/content/articles/<语言>/<文件>.md`；由 Astro 内容集合和 `src/data/catalog.ts` 按语言读取。`src/content.config.ts` 使用 glob loader 和 schema，frontmatter 缺必填字段或图片不存在时构建报出文件名，不发布不完整内容。正文通过 `astro:content` 的 `render()` 渲染，不能把本地 Markdown 当 CMS HTML 拼接。在 `site.config.mjs` 设置生产域名、企业名、描述、语言和已确认邮箱。站点默认不可索引，正式开放时显式设 `indexable: true`，并删除演示内容。已有站点不套用这个模板开关。
+本地产品在 `src/content/products/<语言>/<文件>.md`，文章在 `src/content/articles/<语言>/<文件>.md`；由 Astro 内容集合和 `src/data/catalog.ts` 按语言读取。`src/content.config.ts` 使用 glob loader 和 schema，frontmatter 缺必填字段或图片不存在时构建报出文件名，不发布不完整内容。正文通过 `astro:content` 的 `render()` 渲染，不能把本地 Markdown 当 CMS HTML 拼接。在 `site.config.mjs` 设置生产域名、企业名、描述、语言和已确认邮箱。整站收录开关只放在 `src/pages/robots.txt.ts`（`allowIndexing`，默认 false，输出 `Disallow: /`）；正式开放时删除演示内容并把它改成 true。页面壳、站点配置和 sitemap 都不再带整站开关。已有站点不套用这个模板开关。
 
 产品必填 key、slug、title、description、specifications（可为空数组）；文章共用 key、slug、title、description，specifications 可省略，publishedAt 可选。日期没有就不填，写成带引号的 ISO 日期（如 `"2026-01-02"`）或带时区的时间，不带引号会被拒绝，不编造发布日期。文章另有可选的 updatedAt，写法同 publishedAt。images 是可选数组，每项用集合 `image()` 校验 src，并填写非空 alt；seoTitle、seoDescription 可选，填了 seoTitle 就原样作为 `<title>`（不再追加企业名），没填时用 title 加企业名。添加文章后自动生成详情、文章栏目和导航；没有文章时保留原有空列表 noindex 行为。默认仅有演示产品，文章集合为空，仍生成 7 页；空集合的 Astro 提示不代表构建失败。RXCMS / WordPress 不加载本地集合，继续使用原内容适配流程。
 

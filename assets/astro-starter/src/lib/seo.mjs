@@ -30,7 +30,7 @@ export function hreflangLinks(page, pages, config, site) {
   return [...links, { hreflang: 'x-default', href: canonicalUrl(defaultPage?.path ?? '/', site) }];
 }
 
-export function sitemapXml(paths, site, indexable) {
-  const entries = indexable ? [...new Set(paths)].map(path => `<url><loc>${escapeXml(canonicalUrl(path, site))}</loc></url>`).join('') : '';
+export function sitemapXml(paths, site) {
+  const entries = [...new Set(paths)].map(path => `<url><loc>${escapeXml(canonicalUrl(path, site))}</loc></url>`).join('');
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`;
 }

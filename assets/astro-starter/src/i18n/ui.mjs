@@ -1,7 +1,6 @@
 // Translate every string when adding a language. No implicit English fallback.
 const en = {
   nav: { home: 'Home', products: 'Products', articles: 'Articles', contact: 'Contact', label: 'Main navigation', languages: 'Choose language', skip: 'Skip to content' },
-  footer: { demo: 'Demonstration website — sample content, not a live supplier catalog.' },
   home: { title: 'B2B export catalog', description: 'A demonstration of a product-led B2B export website. Replace with your verified business information.', heading: 'Help buyers find the right product', intro: 'Use this space to explain what you supply, who you serve and how buyers can confirm the right specification.', explore: 'Explore the catalog', featured: 'Featured products' },
   products: { title: 'Products', description: 'Browse product specifications and contact the supplier for requirements.', intro: 'Compare specifications, applications and ordering requirements.', catalog: 'Product catalog', information: 'Product information', download: 'Download document', discuss: 'Discuss your requirements', faq: 'Frequently asked questions' },
   articles: { title: 'Articles', description: 'Product and company updates.', empty: 'No articles have been published yet.', tags: 'Tags', author: 'Author', authorArticles: 'Articles by this author' },
@@ -34,7 +33,6 @@ const en = {
 
 const de = {
   nav: { home: 'Startseite', products: 'Produkte', articles: 'Artikel', contact: 'Kontakt', label: 'Hauptnavigation', languages: 'Sprache wählen', skip: 'Zum Inhalt springen' },
-  footer: { demo: 'Demonstrationswebsite — Beispielinhalte, kein echter Lieferantenkatalog.' },
   home: { title: 'B2B-Exportkatalog', description: 'Beispiel einer produktorientierten B2B-Exportwebsite. Durch bestätigte Unternehmensangaben ersetzen.', heading: 'Das passende Produkt finden', intro: 'Beschreiben Sie hier Ihr Angebot, Ihre Zielgruppen und wie Käufer die passenden Spezifikationen prüfen können.', explore: 'Katalog ansehen', featured: 'Ausgewählte Produkte' },
   products: { title: 'Produkte', description: 'Produktspezifikationen ansehen und Anforderungen mit dem Lieferanten besprechen.', intro: 'Spezifikationen, Anwendungen und Bestellanforderungen vergleichen.', catalog: 'Produktkatalog', information: 'Produktinformationen', download: 'Dokument herunterladen', discuss: 'Anforderungen besprechen', faq: 'Häufige Fragen' },
   articles: { title: 'Artikel', description: 'Neuigkeiten zu Produkten und Unternehmen.', empty: 'Es wurden noch keine Artikel veröffentlicht.', tags: 'Schlagwörter', author: 'Autor', authorArticles: 'Artikel dieses Autors' },

@@ -16,7 +16,6 @@ export default {
   // Example: { defaultLocale: 'en', locales: [{ code: 'en', htmlLang: 'en', name: 'English' }, { code: 'de', htmlLang: 'de', name: 'Deutsch', dir: 'ltr' }] }
   i18n: null,
   email: '', // Confirm the real address before enabling the contact link.
-  indexable: false, // Deliberately a demo; opt in only after replacing sample data.
   cookieConsent: {
     enabled: true, // false disables BOTH the dialog and this Google integration.
     cookieName: 'cc_waimao_site', // Use a unique name for each new client website.

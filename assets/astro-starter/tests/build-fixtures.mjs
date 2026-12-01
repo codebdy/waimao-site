@@ -102,14 +102,14 @@ globalThis.fetch = async input => {
     config.ogImage = '';
     if (variant === 'consent-off') config.ogImage = '/favicon.svg'; // Test a local asset URL, not a default share image.
     if (variant === 'inquiry-vercel') config.ogImage = 'https://cdn.example.com/share.png';
-    if (['rxcms', 'wordpress'].includes(variant)) { config.content.source = variant; config.indexable = true; }
+    if (['rxcms', 'wordpress'].includes(variant)) { config.content.source = variant; }
     if (variant === 'rxcms') config.i18n = multilingual; // RXCMS static multilingual: one catalog per language, paired by slug
     // Old address of a CMS product that still exists: platform 301, so no page and no sitemap entry.
     await writeFile(join(work, 'config/redirects.mjs'), variant === 'rxcms' ? "export default { '/products/sample-valve': '/products/sample-pump/' };\n" : 'export default {};\n');
     if (variant === 'consent-off') { config.cookieConsent.enabled = false; config.google.analyticsId = 'G-EXAMPLE123'; config.google.adsId = 'AW-123456'; }
     if (variant.startsWith('inquiry-')) { config.deployTarget = variant.slice('inquiry-'.length); config.inquiry = { provider: 'rxcms', turnstileSiteKey: 'public-fixture-key' }; }
     if (isMultilingual) {
-      config.i18n = multilingual; config.indexable = true;
+      config.i18n = multilingual;
       await writeFile(join(work, germanFile), germanProduct.replace('slug: muster-bauteil', 'slug: muster-bauteil-für-pumpen'));
       // Independent static inquiry functions also need translated labels and receipt messages.
       config.deployTarget = 'vercel'; config.inquiry = { provider: 'rxcms', turnstileSiteKey: 'public-fixture-key' };
@@ -145,6 +145,10 @@ globalThis.fetch = async input => {
     const result = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, join(source, 'node_modules/astro/bin/astro.mjs'), 'build'], { cwd: work, env, encoding: 'utf8', timeout: 60000 });
     assert.equal(result.status, 0, `${variant}: ${result.stdout}\n${result.stderr}`);
     const files = await allFiles(join(work, 'dist'));
+    // The site-wide crawling switch lives only in src/pages/robots.txt.ts (closed in the template, opened at launch).
+    const crawlable = /const allowIndexing = true;/.test(await readFile(join(work, 'src/pages/robots.txt.ts'), 'utf8'));
+    assert.equal(await readFile(join(work, 'dist/robots.txt'), 'utf8'), crawlable
+      ? `User-agent: *\nAllow: /\nSitemap: ${new URL('/sitemap.xml', config.site).href}\n` : 'User-agent: *\nDisallow: /\n');
     for (const file of files) assert.ok(!(await readFile(file, 'utf8')).includes(secret), `Secret leaked into ${relative(work, file)}`);
     assert.ok(files.includes(join(work, 'dist/favicon.svg')));
     const htmlPages = new Map();

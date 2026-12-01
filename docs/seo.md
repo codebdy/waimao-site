@@ -41,7 +41,7 @@
 资料都已经是真实的了，正式域名是 https://www.yourcompany.com，请开启 Google 收录。
 ```
 
-AI 改好后，你 Commit、Push 重新发布。页面底部的 “Demonstration website” 提示会同时消失。
+AI 改好后（只改网站里的 robots.txt 这一处），你 Commit、Push 重新发布。
 
 ### 第二件：提交到 Google Search Console
 
