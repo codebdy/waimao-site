@@ -21,6 +21,9 @@ test('local schema requires content fields and image alt, and accepts Unicode sl
   assert.deepEqual(kept.attachments, [{ url: '/files/datasheet.pdf', name: 'Datasheet' }]);
   assert.deepEqual(kept.relatedSlugs, ['other-part']);
   assert.ok(!schema.safeParse({ ...product, relatedSlugs: ['a/b'] }).success);
+  // Share fields are optional; ogImage: null is an explicit "no share image".
+  assert.equal(schema.parse({ ...product, ogTitle: 'Share', ogImage: null }).ogImage, null);
+  assert.equal(schema.parse(product).ogImage, undefined);
 });
 
 test('article dates are optional, normalized when real, and invalid values are rejected', () => {
@@ -28,6 +31,7 @@ test('article dates are optional, normalized when real, and invalid values are r
   const article = { key: 'news', slug: 'news', title: 'News', description: 'An update.' };
   assert.equal(schema.parse(article).publishedAt, undefined);
   assert.equal(schema.parse({ ...article, publishedAt: '2026-01-02' }).publishedAt, '2026-01-02T00:00:00.000Z');
+  assert.equal(schema.parse({ ...article, updatedAt: '2026-01-05' }).updatedAt, '2026-01-05T00:00:00.000Z');
   for (const publishedAt of ['', null, 'not-a-date', '2026-02-30']) assert.ok(!schema.safeParse({ ...article, publishedAt }).success);
 });
 

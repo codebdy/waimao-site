@@ -11,6 +11,8 @@ import { canonicalUrl } from '../../lib/seo.mjs';
 import settings from '../../../site.config.mjs';
 import { Image, getImage } from 'astro:assets';
 import { render } from 'astro:content';
+import ContentBody from '../../components/ContentBody.astro';
+import { localShare } from '../../lib/share';
 // Catalog is a build-time snapshot in either output mode.
 // For live CMS SSR, replace this route's fetching and 404/5xx handling together.
 export const prerender = true;
@@ -40,7 +42,7 @@ const schema = [
   ] },
 ];
 ---
-<SiteLayout locale={locale} title={product.seoTitle || product.title} description={product.seoDescription || product.description} schema={schema} noindex={product.noindex}>
+<SiteLayout locale={locale} title={product.seoTitle || product.title} fullTitle={product.localEntry ? product.seoTitle : undefined} share={product.localEntry ? await localShare(product, settings.site) : undefined} description={product.seoDescription || product.description} schema={schema} noindex={product.noindex}>
   <PageHeader title={product.title} description={product.description} />
   <section class="section">
     <Container>
@@ -52,7 +54,7 @@ const schema = [
       <dl class="mt-6 grid gap-4">{product.specifications.map(spec => <div><dt class="font-semibold">{spec.label}</dt><dd>{spec.value}</dd></div>)}</dl>
       {product.media?.filter(media => media.type === 'image').map(media => <img class="mt-6 max-w-full" src={media.url} alt={media.alt} loading="lazy" />)}
       {product.contentHtml && <div class="content-body mt-6" set:html={product.contentHtml} />}
-      {Content && <div class="content-body mt-6"><Content /></div>}
+      {Content && <ContentBody class="content-body mt-6" locale={locale}><Content /></ContentBody>}
       {product.extraContentHtml?.map(html => <div class="content-body mt-6" set:html={html} />)}
       {product.faqs?.length ? <section class="mt-10">
         <h2 class="text-2xl font-semibold">{t.products.faq}</h2>

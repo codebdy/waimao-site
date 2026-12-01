@@ -11,6 +11,8 @@ import { canonicalUrl } from '../../lib/seo.mjs';
 import settings from '../../../site.config.mjs';
 import { Image, getImage } from 'astro:assets';
 import { render } from 'astro:content';
+import ContentBody from '../../components/ContentBody.astro';
+import { localShare } from '../../lib/share';
 export const prerender = true;
 export function getStaticPaths() { return posts.map(post => ({ params: { slug: post.slug }, props: { post } })); }
 interface Props { post: Post; locale?: string; }
@@ -46,7 +48,7 @@ const schema = [
   ] },
 ];
 ---
-<SiteLayout locale={locale} title={post.seoTitle || post.title} description={post.seoDescription || post.description} schema={schema} noindex={post.noindex}>
+<SiteLayout locale={locale} title={post.seoTitle || post.title} fullTitle={post.localEntry ? post.seoTitle : undefined} share={post.localEntry ? await localShare(post, settings.site) : undefined} description={post.seoDescription || post.description} schema={schema} noindex={post.noindex}>
   <PageHeader title={post.title} description={post.description} />
   <Container class="section content-body">
     {(post.author || post.publishedAt) && <p class="mb-4 text-sm text-slate-600">
@@ -59,7 +61,7 @@ const schema = [
       width={Math.min(960, image.src.width)} widths={[320, 640, 960].filter(width => width <= image.src.width)}
       sizes="(max-width: 1024px) 92vw, 960px" class="mb-6 h-auto max-w-full rounded-lg"
       loading={index === 0 ? 'eager' : 'lazy'} fetchpriority={index === 0 ? 'high' : undefined} />)}
-    {Content ? <Content /> : <div set:html={bodyHtml} />}
+    {Content ? <ContentBody locale={locale}><Content /></ContentBody> : <div set:html={bodyHtml} />}
     {bodyHtml?.includes('data-hls') && <HlsVideo />}
     {post.tags?.length ? <ul class="mt-8 flex flex-wrap gap-2" aria-label={t.articles.tags}>{post.tags.map(tag => <li class="rounded-full border px-3 py-1 text-sm">{tag}</li>)}</ul> : null}
   </Container>

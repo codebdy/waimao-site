@@ -12,6 +12,9 @@ export function localSchema(image) {
     specifications,
     images: z.array(z.object({ src: image(), alt: text })).default([]),
     seoTitle: text.optional(), seoDescription: text.optional(),
+    // Per-page social sharing. ogImage lives in src/assets like other content images; null means
+    // "this page has no share image" (the site-wide default is not used either).
+    ogTitle: text.optional(), ogDescription: text.optional(), ogImage: image().nullable().optional(),
     // Kept from the previous local product format: downloads (e.g. /files/datasheet.pdf in public/) and related product slugs.
     attachments: z.array(z.object({ url: text, name: text })).optional(),
     relatedSlugs: z.array(slug).optional(),
@@ -20,11 +23,12 @@ export function localSchema(image) {
 
 export function articleSchema(image) {
   const base = localSchema(image);
+  const isoDate = z.union([z.iso.date().pipe(z.coerce.date()), z.iso.datetime({ offset: true }).pipe(z.coerce.date())])
+    .transform(date => date.toISOString());
   return base.extend({
     specifications: base.shape.specifications.default([]),
     // Quoted ISO strings only: YAML would silently normalise an unquoted invalid date such as 2026-02-30.
-    publishedAt: z.union([z.iso.date().pipe(z.coerce.date()), z.iso.datetime({ offset: true }).pipe(z.coerce.date())])
-      .transform(date => date.toISOString()).optional(),
+    publishedAt: isoDate.optional(), updatedAt: isoDate.optional(),
   });
 }
 

@@ -1,0 +1,10 @@
+---
+// Wraps rendered local Markdown: marks the content region and localizes in-site links on translated pages.
+import { pageRoutes } from '../data/catalog';
+import { i18n } from '../i18n/config.mjs';
+import { localizeLinks } from '../i18n/urls.mjs';
+interface Props { locale?: string; class?: string; }
+const { locale = i18n.defaultLocale, class: className } = Astro.props;
+const html = await Astro.slots.render('default');
+---
+<div class={className} data-content-body set:html={localizeLinks(html, locale, pageRoutes)} />

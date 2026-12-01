@@ -15,3 +15,19 @@ export function languageLinks(page, pages, config = i18n) {
       ?? localePath('/', locale.code, config),
   }));
 }
+
+// Local Markdown stores default-language routes in body links. On a translated page, point each link at the
+// same content's version in this language (matched by catalog key); without one, keep the default-language link.
+// Anything that is not a generated page (files, external URLs, anchors) is left alone.
+export function localizeLinks(html, locale, pages, config = i18n) {
+  if (locale === config.defaultLocale) return html;
+  const decode = path => { try { return decodeURIComponent(path); } catch { return path; } };
+  return html.replace(/(<a\b[^>]*?\shref=")(\/[^"]*)(")/g, (match, before, href, after) => {
+    const at = href.search(/[?#]/);
+    const path = at < 0 ? href : href.slice(0, at);
+    const wanted = decode(path.endsWith('/') ? path : `${path}/`);
+    const source = pages.find(page => page.locale === config.defaultLocale && decode(page.path) === wanted);
+    const target = source && pages.find(page => page.locale === locale && page.key === source.key);
+    return target ? `${before}${target.path}${at < 0 ? '' : href.slice(at)}${after}` : match;
+  });
+}

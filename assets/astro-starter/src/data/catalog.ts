@@ -22,6 +22,7 @@ export interface Product {
   relatedSlugs?: string[];
   seoTitle?: string;
   seoDescription?: string;
+  ogTitle?: string; ogDescription?: string; ogImage?: ImageMetadata | null;
   faqs?: { question: string; answer: string }[];
   noindex?: boolean;
 }
@@ -30,6 +31,7 @@ export interface RemoteImage { url: string; alt: string; }
 export interface Author { id: number; name: string; position?: string; summary?: string; profileHtml?: string; avatar?: RemoteImage | null; }
 export interface Post {
   key?: string; slug: string; title: string; description: string; contentHtml?: string; seoTitle?: string; seoDescription?: string;
+  ogTitle?: string; ogDescription?: string; ogImage?: ImageMetadata | null;
   publishedAt?: string; updatedAt?: string; images?: { src: ImageMetadata; alt: string }[]; localEntry?: CollectionEntry<'articles'>;
   // RXCMS posts: native cover, localized tag names, byline member.
   cover?: RemoteImage | null; tags?: string[]; author?: { id: number; name: string } | null; noindex?: boolean;

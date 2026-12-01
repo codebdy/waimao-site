@@ -20,9 +20,20 @@
 
 本地产品在 `src/content/products/<语言>/<文件>.md`，文章在 `src/content/articles/<语言>/<文件>.md`；由 Astro 内容集合和 `src/data/catalog.ts` 按语言读取。`src/content.config.ts` 使用 glob loader 和 schema，frontmatter 缺必填字段或图片不存在时构建报出文件名，不发布不完整内容。正文通过 `astro:content` 的 `render()` 渲染，不能把本地 Markdown 当 CMS HTML 拼接。在 `site.config.mjs` 设置生产域名、企业名、描述、语言和已确认邮箱。站点默认不可索引，正式开放时显式设 `indexable: true`，并删除演示内容。已有站点不套用这个模板开关。
 
-产品必填 key、slug、title、description、specifications（可为空数组）；文章共用 key、slug、title、description，specifications 可省略，publishedAt 可选。日期没有就不填，写成带引号的 ISO 日期（如 `"2026-01-02"`）或带时区的时间，不带引号会被拒绝，不编造发布日期。images 是可选数组，每项用集合 `image()` 校验 src，并填写非空 alt；seoTitle、seoDescription 可选。添加文章后自动生成详情、文章栏目和导航；没有文章时保留原有空列表 noindex 行为。默认仅有演示产品，文章集合为空，仍生成 7 页；空集合的 Astro 提示不代表构建失败。RXCMS / WordPress 不加载本地集合，继续使用原内容适配流程。
+产品必填 key、slug、title、description、specifications（可为空数组）；文章共用 key、slug、title、description，specifications 可省略，publishedAt 可选。日期没有就不填，写成带引号的 ISO 日期（如 `"2026-01-02"`）或带时区的时间，不带引号会被拒绝，不编造发布日期。文章另有可选的 updatedAt，写法同 publishedAt。images 是可选数组，每项用集合 `image()` 校验 src，并填写非空 alt；seoTitle、seoDescription 可选，填了 seoTitle 就原样作为 `<title>`（不再追加企业名），没填时用 title 加企业名。添加文章后自动生成详情、文章栏目和导航；没有文章时保留原有空列表 noindex 行为。默认仅有演示产品，文章集合为空，仍生成 7 页；空集合的 Astro 提示不代表构建失败。RXCMS / WordPress 不加载本地集合，继续使用原内容适配流程。
 
-页面本地图片（产品、文章、Logo、插图、小图标）放 `src/assets/`，内容图片在 frontmatter 的 images 中用相对路径引用，详情页用 `astro:assets` 的 `<Image>` 输出。栅格图明确设置 WebP、宽高、widths/sizes，限制输出尺寸不超过源图。详情首图和列表首张产品图 eager + fetchpriority=high，其余 lazy。Logo 和小型 SVG 保留矢量，不为了格式统一栅格化；添加到页面时也使用 Astro 资产导入和图片组件。大型 SVG 插图/背景放 public 按路径引用；favicon.svg、ogImage 留 public，后者需要稳定的绝对地址。远程 CMS 图片保持原有处理，不搬到 assets，也不改变清理规则。详细图片约定见 [页面蓝图](page-blueprints.md)。
+页面本地图片（产品、文章、Logo、插图、小图标）放 `src/assets/`，内容图片在 frontmatter 的 images 中用相对路径引用，详情页用 `astro:assets` 的 `<Image>` 输出。栅格图明确设置 WebP、宽高、widths/sizes，限制输出尺寸不超过源图。详情首图和列表首张产品图 eager + fetchpriority=high，其余 lazy。Logo 和小型 SVG 保留矢量，不为了格式统一栅格化；添加到页面时也使用 Astro 资产导入和图片组件。大型 SVG 插图/背景放 public 按路径引用；favicon.svg 和全站默认分享图（`site.config.mjs` 的 ogImage）留 public。单页分享图放 `src/assets/`，见下文“内容文件约定”。远程 CMS 图片保持原有处理，不搬到 assets，也不改变清理规则。详细图片约定见 [页面蓝图](page-blueprints.md)。
+
+## 内容文件约定（本地内容）
+
+手工维护和内容发布工具写入的本地内容都按这一份约定，两边写出的文件可以互换：
+
+- 位置：`src/content/<products|articles>/<语言代码>/<文件>.md`，标准 Markdown（不用 MDX）。同一内容的各语言版本共用 `key`；slug 可以相同也可以各语言不同。
+- 图片：放 `src/assets/` 下，正文用标准 Markdown 图片语法、相对本文件的路径（`![alt](../../../assets/articles/x.png)`），头部图片字段同样写相对路径。正文不写 HTML `<img>`（Astro 不处理）。
+- 下载文件（PDF 等）：放 `public/files/`，链接写 `/files/<文件名>`。
+- 正文里指向本站页面的链接：任何语言都写默认语言的路由（如 `/products/x/`）。非默认语言页面渲染时，目标页有本语言版本就自动换成本语言地址，没有就保留默认语言地址；`/files/…`、外链和锚点不动。
+- 社媒分享：可选的 ogTitle、ogDescription、ogImage（`src/assets/` 下图片的相对路径）。ogImage 写 `null` 表示这一页不出分享图；不写这个字段时用全站默认分享图。分享图保持原格式输出，不转 WebP。
+- canonical、hreflang、sitemap、结构化数据由模板按页面清单生成，内容文件里不写。
 
 ## 本地静态站多语言
 

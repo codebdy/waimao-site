@@ -124,8 +124,11 @@ globalThis.fetch = async input => {
       await writeFile(join(work, 'src/assets/products/fixture-icon.svg'), fixtureSvg);
       const svgImage = { ...fixtureImage, src: '../../../assets/products/fixture-icon.svg' };
       const article = { key: 'local-guide', slug: 'local-guide', title: 'Local guide', description: 'Local article fixture.', images: [fixtureImage], publishedAt: '2026-01-02' };
-      await writeFile(join(work, 'src/content/articles/en/local-guide.md'), markdown({ ...article, images: [svgImage] }));
-      await writeFile(join(work, 'src/content/articles/de/ratgeber.md'), markdown({ ...article, slug: 'ratgeber-für-pumpen', title: 'Lokaler Ratgeber', images: [{ ...fixtureImage, alt: 'Neutrale Illustration' }] }));
+      // Body links are written as default-language routes in every language; share fields are per page.
+      const linked = '## Markdown fixture\n\nThis is **real Markdown**. [Guide](/articles/local-guide/#part) [Undated](/articles/undated-guide/) [Contact](/contact/) [File](/files/sheet.pdf)';
+      await writeFile(join(work, 'src/content/articles/en/local-guide.md'), markdown({ ...article, images: [svgImage], updatedAt: '2026-01-05',
+        seoTitle: 'Finished SEO title', ogTitle: 'Share title', ogDescription: 'Share description.', ogImage: fixtureImage.src }, linked));
+      await writeFile(join(work, 'src/content/articles/de/ratgeber.md'), markdown({ ...article, slug: 'ratgeber-für-pumpen', title: 'Lokaler Ratgeber', images: [{ ...fixtureImage, alt: 'Neutrale Illustration' }], ogImage: null }, linked));
       await writeFile(join(work, 'src/content/articles/en/undated-guide.md'), markdown({ key: 'undated-guide', slug: 'undated-guide', title: 'Undated guide', description: 'No date or German translation.' }));
       // A second gallery image must stay lazy while the first is prioritized.
       await writeFile(join(work, englishFile), englishProduct.replace(fixtureImage.src, svgImage.src).replace('---\n\n##', '  - src: ../../../assets/products/sample-component.png\n    alt: Additional illustration\n---\n\n##').replace('---\r\n\r\n##', '  - src: ../../../assets/products/sample-component.png\r\n    alt: Additional illustration\r\n---\r\n\r\n##'));
@@ -163,8 +166,10 @@ globalThis.fetch = async input => {
       const meta = key => tags.find(tag => tag.name === 'meta' && (tag.attrs.property === key || tag.attrs.name === key))?.attrs.content;
       assert.ok(tags.some(tag => tag.name === 'link' && tag.attrs.rel === 'icon' && tag.attrs.href === '/favicon.svg'), `${file}: favicon missing`);
       assert.equal(meta('og:site_name'), config.name);
-      assert.equal(meta('og:image'), config.ogImage ? new URL(config.ogImage, config.site).href : undefined);
-      assert.equal(meta('twitter:card'), config.ogImage ? 'summary_large_image' : undefined);
+      if (pagePath !== '/articles/local-guide/') { // that fixture page carries its own share image, checked below
+        assert.equal(meta('og:image'), config.ogImage ? new URL(config.ogImage, config.site).href : undefined);
+        assert.equal(meta('twitter:card'), config.ogImage ? 'summary_large_image' : undefined);
+      }
       const product = graph.find(node => node['@type'] === 'Product');
       const article = graph.find(node => node['@type'] === 'Article');
       if (['sample-component', 'sample-pump', 'sample-valve', 'untranslated-component', 'muster-bauteil-für-pumpen'].some(slug => pagePath === `${prefix}/products/${encodeURIComponent(slug)}/`)) assert.ok(product, `${file}: Product missing`);
@@ -309,6 +314,20 @@ globalThis.fetch = async input => {
             assert.deepEqual(articlePage.switchLinks.map(link => link.href), [enArticle, deArticle]);
           }
         }
+        // Per-page share fields and a finished SEO title; a translated page links to its own language where one exists.
+        const metaOf = (path, key) => htmlPages.get(path).tags.find(tag => tag.name === 'meta' && tag.attrs.property === key)?.attrs.content;
+        const enHtml = await readFile(join(work, 'dist/articles/local-guide/index.html'), 'utf8');
+        assert.ok(enHtml.includes('<title>Finished SEO title</title>'), 'seoTitle is used verbatim');
+        assert.equal(metaOf(enArticle, 'og:title'), 'Share title');
+        assert.equal(metaOf(enArticle, 'og:description'), 'Share description.');
+        assert.match(metaOf(enArticle, 'og:image'), new RegExp(`^${config.site}/_astro/sample-component\\.[^/]+\\.png$`));
+        assert.ok(files.includes(join(work, 'dist', new URL(metaOf(enArticle, 'og:image')).pathname)), 'share image file is emitted');
+        assert.equal(metaOf(deArticle, 'og:image'), undefined, 'ogImage: null means no share image');
+        assert.equal(htmlPages.get(enArticle).graph.find(node => node['@type'] === 'Article').dateModified, '2026-01-05T00:00:00.000Z');
+        const bodyLinks = path => { const tags = htmlPages.get(path).tags, start = tags.findIndex(tag => 'data-content-body' in tag.attrs);
+          return tags.slice(start).filter(tag => tag.name === 'a').slice(0, 4).map(tag => tag.attrs.href); };
+        assert.deepEqual(bodyLinks(enArticle), ['/articles/local-guide/#part', '/articles/undated-guide/', '/contact/', '/files/sheet.pdf']);
+        assert.deepEqual(bodyLinks(deArticle), [`${deArticle}#part`, '/articles/undated-guide/', '/de/contact/', '/files/sheet.pdf']);
         assert.ok(!htmlPages.has('/de/articles/undated-guide/'));
         assert.ok(!alternates('/articles/undated-guide/').some(link => link.hreflang === 'de'));
         assert.deepEqual(htmlPages.get('/articles/undated-guide/').switchLinks.map(link => link.href), ['/articles/undated-guide/', '/de/']);

@@ -14,8 +14,12 @@ interface Props {
   noindex?: boolean;
   locale?: string;
   schema?: Record<string, unknown> | Record<string, unknown>[];
+  /** Used verbatim as <title> (a finished SEO title); otherwise the site name is appended to title. */
+  fullTitle?: string;
+  /** Per-page share fields. image: absolute URL, null = no share image, undefined = site default. */
+  share?: { title?: string; description?: string; image?: string | null };
 }
-const { title, description, noindex = false, schema, locale = i18n.defaultLocale } = Astro.props;
+const { title, description, noindex = false, schema, locale = i18n.defaultLocale, fullTitle, share } = Astro.props;
 const language = i18n.locales.find(item => item.code === locale)!;
 const t = useUi(locale);
 const { posts } = getCatalog(locale);
@@ -24,10 +28,11 @@ const alternates = noindex ? [] : hreflangLinks(page, pageRoutes, i18n, settings
 const switches = languageLinks(page, pageRoutes);
 const canonical = canonicalUrl(Astro.url.pathname, settings.site);
 const root = canonicalUrl('/', settings.site);
-const shareImage = settings.ogImage ? new URL(settings.ogImage, root) : null;
-if (shareImage && shareImage.protocol !== 'https:' && shareImage.origin !== new URL(root).origin) {
+const defaultImage = settings.ogImage ? new URL(settings.ogImage, root) : null;
+if (defaultImage && defaultImage.protocol !== 'https:' && defaultImage.origin !== new URL(root).origin) {
   throw new Error('ogImage must be a public asset path or an absolute HTTPS URL.');
 }
+const shareImage = share?.image === undefined ? defaultImage?.href ?? null : share.image;
 const indexable = settings.indexable && !noindex;
 const graph = [
   { '@type': 'Organization', '@id': `${root}#organization`, name: settings.name, url: root },
@@ -42,18 +47,18 @@ const graph = [
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>{title} | {settings.name}</title>
+    <title>{fullTitle || `${title} | ${settings.name}`}</title>
     <meta name="description" content={description} />
     <meta name="robots" content={indexable ? 'index, follow' : 'noindex, follow'} />
     {!noindex && <link rel="canonical" href={canonical} />}
     {alternates.map(item => <link rel="alternate" hreflang={item.hreflang} href={item.href} />)}
     <meta property="og:type" content="website" />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
+    <meta property="og:title" content={share?.title || title} />
+    <meta property="og:description" content={share?.description || description} />
     <meta property="og:url" content={canonical} />
     <meta property="og:site_name" content={settings.name} />
     {shareImage && <>
-      <meta property="og:image" content={shareImage.href} />
+      <meta property="og:image" content={shareImage} />
       <meta name="twitter:card" content="summary_large_image" />
     </>}
     <script type="application/ld+json" set:html={serializeJsonLd({ '@context': 'https://schema.org', '@graph': graph })} />
