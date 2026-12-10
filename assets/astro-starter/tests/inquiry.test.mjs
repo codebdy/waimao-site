@@ -36,7 +36,7 @@ test('inquiry rejects untrusted origins, malformed input, honeypots, oversize an
   const unexpected = () => { throw new Error('must not fetch'); };
   assert.equal((await handleInquiry(request(body, 'https://evil.example'), env, unexpected)).status, 403);
   assert.equal((await handleInquiry(request({ ...body, email: 'bad' }), env, unexpected)).status, 400);
-  assert.equal((await handleInquiry(request({ ...body, website: 'bot' }), env, unexpected)).status, 400);
+  assert.equal((await handleInquiry(request({ ...body, phone: 'bot' }), env, unexpected)).status, 400);
   assert.equal((await handleInquiry(request({ ...body, message: 'x'.repeat(17000) }), env, unexpected)).status, 413);
   assert.equal((await handleInquiry(request(), { ...env, RXCMS_FORM_KEY: '' }, unexpected)).status, 503);
 });
@@ -103,4 +103,22 @@ test('disabled inquiry leaves user-owned routing/endpoint files alone instead of
   await configureInquiry(root, settings, {}, true);
   await configureInquiry(root, settings);
   assert.equal(await readFile(join(root, 'public/_routes.json'), 'utf8'), own);
+});
+
+test('inquiry forwards exactly the RXCMS/kingnod-v2 visitor fields; name is optional, mobile is "+NN number"', async () => {
+  let sent;
+  const fetcher = async (url, options) => {
+    if (String(url).includes('siteverify')) return verified();
+    sent = JSON.parse(options.body);
+    return Response.json({ id: 302, ok: true, spam: false }, { status: 201 });
+  };
+  const { name, ...noName } = body;
+  const response = await handleInquiry(request({ ...noName, mobile: '+49 30123456', company: 'Shop', country: 'DE', quantity: '500' }), env, fetcher);
+  assert.equal(response.status, 201);
+  assert.deepEqual(Object.keys(sent).sort(), ['attachmentIds', 'company', 'email', 'fromUrl', 'message', 'mobile', 'name']);
+  assert.equal(sent.name, 'buyer');
+  assert.equal(sent.mobile, '+49 30123456');
+  const form = await readFile(new URL('../src/components/InquiryForm.astro', import.meta.url), 'utf8');
+  const named = [...form.matchAll(/\sname="([^"]+)"/g)].map(match => match[1]).sort();
+  assert.deepEqual(named, ['company', 'email', 'message', 'mobile', 'name', 'phone'], 'Form fields must stay name/email/mobile/company/message (+ honeypot phone)');
 });

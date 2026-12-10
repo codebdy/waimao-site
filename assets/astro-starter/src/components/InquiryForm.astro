@@ -3,17 +3,31 @@ import settings from '../../site.config.mjs';
 import { i18n } from '../i18n/config.mjs';
 import { localePath } from '../i18n/urls.mjs';
 import { useUi } from '../i18n/ui.mjs';
+import { countries } from '../data/country-dial-codes.mjs';
+// Visitor fields are fixed to the RXCMS forms API and kingnod-v2: name, email*, mobile, company, message*.
+// mobile is sent as "+NN number"; the honeypot is named "phone". See references/inquiry.md (表单字段).
 interface Props { locale?: string; }
 const { locale = i18n.defaultLocale } = Astro.props;
 const t = useUi(locale).inquiry;
 const messages = { security: t.security, submitting: t.submitting, savedReview: t.savedReview, saved: t.saved, notSaved: t.notSaved, unknown: t.unknown };
 ---
 <form id="inquiry-form" class="grid max-w-2xl gap-5" action="/api/inquiry" method="post" data-messages={JSON.stringify(messages)}>
-  <label>{t.name} <input class="block w-full rounded border p-2" name="name" required maxlength="120" autocomplete="name" /></label>
-  <label>{t.email} <input class="block w-full rounded border p-2" name="email" type="email" required maxlength="254" autocomplete="email" /></label>
-  <label>{t.company} <input class="block w-full rounded border p-2" name="company" maxlength="200" autocomplete="organization" /></label>
-  <label>{t.message} <textarea class="block w-full rounded border p-2" name="message" rows="6" required maxlength="5000"></textarea></label>
-  <div hidden aria-hidden="true"><label>{t.website} <input name="website" tabindex="-1" autocomplete="off" /></label></div>
+  <label>{t.name} <small>({t.optional})</small> <input class="block w-full rounded border p-2" name="name" maxlength="255" autocomplete="name" /></label>
+  <label>{t.email} <small>({t.required})</small> <input class="block w-full rounded border p-2" name="email" type="email" required maxlength="254" autocomplete="email" /></label>
+  <fieldset class="grid gap-1">
+    <legend>{t.mobile} <small>({t.optional})</small></legend>
+    <div class="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] gap-2">
+      <select class="rounded border p-2" aria-label={t.dialCode} data-tel-dial>
+        <option value="">+ …</option>
+        {countries.map(c => <option value={c.dialCode}>{c.name} ({c.dialCode})</option>)}
+      </select>
+      <input class="block w-full rounded border p-2" type="tel" maxlength="40" autocomplete="tel-national" placeholder={t.phonePlaceholder} aria-label={t.mobile} data-tel-number />
+    </div>
+    <input type="hidden" name="mobile" data-field-mobile />
+  </fieldset>
+  <label>{t.company} <small>({t.optional})</small> <input class="block w-full rounded border p-2" name="company" maxlength="255" autocomplete="organization" /></label>
+  <label>{t.message} <small>({t.required})</small> <textarea class="block w-full rounded border p-2" name="message" rows="6" required maxlength="5000"></textarea></label>
+  <div hidden aria-hidden="true"><label>{t.website} <input name="phone" tabindex="-1" autocomplete="off" /></label></div>
   <p>{t.privacyBefore} <a class="underline" href={localePath('/privacy-policy/', locale)}>{t.privacyLink}</a> {t.privacyAfter}</p>
   <div class="cf-turnstile" data-sitekey={settings.inquiry.turnstileSiteKey} data-action="inquiry" data-language={i18n.locales.find(item => item.code === locale)!.htmlLang}></div>
   <button class="button justify-center" type="submit">{t.submit}</button>
@@ -29,6 +43,10 @@ const messages = { security: t.security, submitting: t.submitting, savedReview: 
     if (button.disabled) return;
     const status = form.querySelector<HTMLElement>('[data-inquiry-status]')!;
     const messages = JSON.parse(form.dataset.messages!);
+    // Same format as kingnod-v2 TelInput: "+NN number" in one mobile field.
+    const dial = form.querySelector<HTMLSelectElement>('[data-tel-dial]')!.value;
+    const number = form.querySelector<HTMLInputElement>('[data-tel-number]')!.value.trim();
+    form.querySelector<HTMLInputElement>('[data-field-mobile]')!.value = number ? `${dial} ${number}`.trim() : '';
     const data = new FormData(form);
     const token = data.get('cf-turnstile-response');
     if (!token) { status.textContent = messages.security; return; }

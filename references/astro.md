@@ -14,7 +14,23 @@
 
 ## 从 starter 开始
 
-将 `assets/astro-starter/` 中源码复制到新项目目录；排除 node_modules、dist、.astro、.wrangler、.vercel 和本地环境文件。已有站点按需借鉴文件，不覆盖。
+将 `assets/astro-starter/` 中源码复制到新项目目录；排除 node_modules、dist、.astro、.wrangler、.vercel 和本地环境文件。点开头的 `.gitignore` 和 `.env.example` 必须一起复制，复制后确认它们在项目根目录。已有站点按需借鉴文件，不覆盖。
+
+项目根目录已有 `.gitignore`（例如 GitHub 新建仓库时选的 Node 模板）时，不整份替换，把 starter `.gitignore` 里缺的条目合并进去，尤其是 `.astro/`、`.vercel/`、`.wrangler/` 和 `.env.*` / `!.env.example`。starter 的 `tests/gitignore.test.mjs` 会检查这些条目，已有项目缺这条测试时一并补上。
+
+## 已有项目对齐 starter 基础配置
+
+不是从 starter 生成的项目（手工搭建、旧版本 skill、其他模板）常缺下面这些，第一次修改时一次补齐，不等上线出错再修。每项都有 starter 测试守护，补配置时把对应测试一起复制过去：
+
+| 项目 | 正确做法 | 不补的后果 | 守护测试 |
+| --- | --- | --- | --- |
+| 部署适配器 | `astro.config.mjs` 只展开 `...await deploymentConfig(settings)`，`site.config.mjs` 写 `output` 和实际平台的 `deployTarget`（vercel / cloudflare），安装对应 `@astrojs/*` 适配器 | 手写 `@astrojs/node` 等适配器时构建成功，但 Vercel / Cloudflare 全站 404 | `tests/deployment.test.mjs` |
+| `.gitignore` | 用 starter 的文件，或把缺的条目合并进去 | `.vercel`、`.astro` 等构建产物被提交，提交列表出现几百个文件 | `tests/gitignore.test.mjs` |
+| 服务端打包 | 复制 starter `astro.config.mjs` 的 `bundleServerDeps()` 插件：只在构建时设 `ssr.noExternal: ['sanitize-html', 'htmlparser2']` | 不设：本机 Node 能 `require()` ES 模块所以正常，Vercel 函数运行时报 `ERR_REQUIRE_ESM`，全站 500。直接写进 `vite.ssr` 让开发时也生效：本地预览报 `require is not defined` | `tests/deployment.test.mjs` |
+| 询盘表单 | 按 [inquiry](inquiry.md)「表单字段」只用 name、email、mobile、company、message | 自加的字段后端不保存，或要拼进留言 | `tests/inquiry.test.mjs`（starter 表单）；自写的 server 路由按同一约定写测试 |
+
+补齐后跑 `npm test`、`astro check` 和构建；server 模式再按 [verification](verification.md) 用关闭 require(esm) 的 Node 运行一次构建产物。
+
 
 模板包含首页、产品列表与详情、文章列表/详情、联系页、隐私页、404、robots、sitemap，以及共用页面壳和 SEO 输出。默认本地演示产品；content.source=rxcms 时使用已提供的构建期产品/文章适配，wordpress 为标准文章实验接入。本地 static 站已支持多语言；RXCMS、WordPress 内容源及 server 的多语言需要单独接入，配置多种语言时会明确报错。可按 [inquiry](inquiry.md) 添加 static 独立询盘函数，按 [consent](consent.md) 配置同意框。模板不等于已连接客户 CMS 或经过真实表单/邮件验收的上线客户站。
 
@@ -54,5 +70,10 @@
 - CMS 富文本使用合适解析器和 HTML 清理规则，不能直接信任外部 script 或事件属性。普通文本用框架转义。
 - 静态搜索可在生成的公开内容索引上完成；不把 CMS 访问令牌交给浏览器。未实现搜索时不显示不可用入口。
 - 静态询盘连接已确认的外部接口/表单服务；需要同域处理器时单独设计函数，说明这不再是完全无运行时的部署，不擅自改变全站渲染模式。
+
+Tailwind 的基础样式重置会去掉浏览器默认样式，自写组件时注意补回：
+- `<dialog>` 弹窗要写 `margin: auto`，否则弹窗贴在左上角，不在屏幕中间；
+- 列表要写 `list-style`，否则没有圆点或编号；
+- 自定义类名不要与 Tailwind 工具类重名（例如 `table-caption`），否则样式被覆盖。
 
 框架细节发生变动时核对 [Astro rendering](https://docs.astro.build/en/guides/on-demand-rendering/) 和 [Tailwind Astro guide](https://tailwindcss.com/docs/installation/framework-guides/astro)，不要把某个版本的配置当永久接口。

@@ -2,6 +2,24 @@
 
 这是可复制、可测试的代理示例，**尚未做客户 RXCMS / 邮件 / 云平台真实联调**。开发 skill 时不要求客户凭证；具体客户网站发布前再取得测试环境、允许提交的表单和收件人，按下文验收。后端源码不随 skill 分发，也没有在本次任务中修改后端。
 
+## 表单字段（固定，不自行增减）
+
+访客可填的字段固定为 RXCMS `POST /api/v1/forms/{form}` 能保存的这几项，与 kingnod-v2 的询盘表单（弹窗与联系页相同）一致。不加国家、数量、意向产品、预算等字段：后端没有对应列，只能拼进留言，后台也无法筛选。需要买家说明这些时，写在 message 的提示文字里。
+
+| 字段 | 必填 | 控件 | 说明 |
+| --- | --- | --- | --- |
+| `name` | 否 | 文本 | 空时用邮箱 @ 前的部分；后端上限 255 |
+| `email` | 是 | email | 后端上限 255 |
+| `mobile` | 否 | 区号下拉 + 号码 | 提交为一个值 `"+NN 号码"`（与 kingnod-v2 TelInput 相同）；后端上限 100。区号列表用 starter `src/data/country-dial-codes.mjs` |
+| `company` | 否 | 文本 | 后端上限 255 |
+| `message` | 是 | 多行文本 | 后端完整保存（message 列存前 255 字节摘要，content 存全文） |
+
+由网站服务端补上、访客不能填写的：`fromUrl`（提交页面）、`fromCta`（打开表单的按钮，例如 `Product: 产品名`）、`ip`、`userAgent`，以及启用附件上传时的 `attachmentIds`。反垃圾蜜罐字段名为 `phone`，隐藏且不提交到后端。
+
+表单布局与 kingnod-v2 相同：宽屏时 name 与 email 并排一行，mobile（区号 + 号码）、company、message 各占整行；手机屏全部单列。由两个控件组成的字段（区号下拉 + 号码）不能放进半行，否则号码框太窄、看起来拥挤；短字段才并排，宁可多一行也不要挤。
+
+表单的交互形式：页头、产品页等按钮打开弹窗，联系页平铺同一表单；弹窗按钮在无 JavaScript 时链接到联系页表单。
+
 ## 三个独立配置
 
 ```js
@@ -11,7 +29,7 @@ content: { source: 'local', locale: 'en' }, // 也可以 rxcms / wordpress
 inquiry: { provider: 'rxcms', turnstileSiteKey: '客户自己的公开 site key' },
 ```
 
-示例值不能直接上线；由实施者填真实公开标识。inquiry 默认 none，此时不生成函数或真实表单。无需因为询盘切换全站 server。随包函数生成器仅用于 static；已有 server 项目应复用原生服务端路由和正确运行时 secrets，不能强行套用静态函数目录。
+示例值不能直接上线；由实施者填真实公开标识。inquiry 默认 none，此时不生成函数或真实表单。无需因为询盘切换全站 server。随包函数生成器仅用于 static；server 项目用原生服务端路由（例如 `src/pages/api/inquiry.ts`）同源代理到 RXCMS，字段、蜜罐和响应语义同本文，不能强行套用静态函数目录。
 
 修改后在**生成的网站根目录**执行 `npm run configure:inquiry`，然后提交它生成的源码。构建前检查配置与生成文件一致；平台切换、关闭功能后也运行一次。脚本只修改固定路径中的自身生成文件，遇到用户自有同名文件会停止，避免覆盖已有接口。SITE_OUTPUT / DEPLOY_TARGET 环境覆盖也参与检查。
 

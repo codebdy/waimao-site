@@ -15,6 +15,8 @@ starter 中 `site.config.mjs` 持久保存 `output`（static/server）和 `deplo
 | server | Vercel | @astrojs/vercel | Vercel build output，保留框架默认输出设置 |
 | server | Cloudflare | @astrojs/cloudflare | Cloudflare Workers，按锁定适配器生成配置部署 |
 
+`astro.config.mjs` 只展开 `...await deploymentConfig(settings)`，不直接写 `output`、`adapter` 或适配器 import；不支持 `@astrojs/node` 自托管。starter 测试会检查这一点，已有项目缺这条测试时补上。
+
 静态模式是纯文件托管，不需要为了切换平台添加服务端适配器。server 平台切换是构建时选择，不能把已生成的函数产物直接搬到另一平台。
 
 上述 static 描述针对网页。需要实时询盘时，可以叠加独立 Vercel Function / Pages Function，仍保持 output=static。随包 inquiry.provider 与 content.source 独立，按 [询盘说明](inquiry.md) 配置并在推送前运行 `npm run configure:inquiry`；构建前检查防止平台选择与函数入口不一致。纯 static 默认不生成函数。
@@ -49,3 +51,12 @@ starter 中 `site.config.mjs` 持久保存 `output`（static/server）和 `deplo
 WordPress API 内容源同样使用这套 Astro 前端部署流程，后台宿主保持独立，认证变量见 [wordpress](wordpress.md)。Vercel / Cloudflare 账号、域名与密钥由用户配置，不能在 skill 内硬编码。
 
 当前行为以 [Vercel 部署指南](https://docs.astro.build/en/guides/deploy/vercel/)、[Cloudflare 部署指南](https://docs.astro.build/en/guides/deploy/cloudflare/)、[Cloudflare adapter](https://docs.astro.build/en/guides/integrations-guide/cloudflare/) 为准。不要把本说明当作绕过版本差异的依据。
+
+## 部署后全站 404
+
+平台显示构建、部署都成功，访问任何页面却是平台自己的 404（Vercel 为 `404 NOT_FOUND`）时，按顺序检查：
+
+1. 仓库根目录是否就是网站文件夹（有 `package.json`），平台 Framework 是否识别为 Astro。
+2. 构建日志里的适配器：server 模式应出现 `adapter: @astrojs/vercel`（或 cloudflare）。日志里是 `@astrojs/node`、`Server built` 后没有 `Bundling function`，说明用了自托管适配器，平台拿不到页面函数；按上文改回 `deploymentConfig`，并把 `deployTarget` 设为实际平台。
+3. static 模式的 Output Directory 是否为 `dist`；server 模式是否被手动填了 `dist` 覆盖了适配器产物。
+4. 修正后重新部署，再确认首页、产品详情和询盘接口都能访问。

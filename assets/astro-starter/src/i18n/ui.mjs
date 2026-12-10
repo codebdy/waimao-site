@@ -18,7 +18,8 @@ const en = {
   },
   notFound: { title: 'Page not found', description: 'The requested page could not be found.', intro: 'Check the address or return to the product catalog.', browse: 'Browse products' },
   inquiry: {
-    name: 'Name', email: 'Email', company: 'Company', message: 'Requirements', website: 'Website',
+    name: 'Name', email: 'Email', mobile: 'Phone / WhatsApp', company: 'Company', message: 'Message', website: 'Website',
+    optional: 'optional', required: 'required', dialCode: 'Country code', phonePlaceholder: 'Phone number',
     privacyBefore: 'See our', privacyLink: 'privacy notice', privacyAfter: 'for inquiry processing and spam prevention.', submit: 'Send inquiry',
     noscript: 'JavaScript is required for this inquiry form. Please use the email contact link instead.', security: 'Please complete the security check.', submitting: 'Submitting…',
     savedReview: 'Your inquiry was saved for review.', saved: 'Your inquiry has been received.', notSaved: 'Your inquiry was not saved. Please check the form or contact us by email.', unknown: 'We could not confirm receipt. Please contact us before submitting again.',
@@ -50,7 +51,8 @@ const de = {
   },
   notFound: { title: 'Seite nicht gefunden', description: 'Die angeforderte Seite wurde nicht gefunden.', intro: 'Prüfen Sie die Adresse oder kehren Sie zum Produktkatalog zurück.', browse: 'Produkte ansehen' },
   inquiry: {
-    name: 'Name', email: 'E-Mail', company: 'Unternehmen', message: 'Anforderungen', website: 'Website',
+    name: 'Name', email: 'E-Mail', mobile: 'Telefon / WhatsApp', company: 'Unternehmen', message: 'Nachricht', website: 'Website',
+    optional: 'optional', required: 'Pflichtfeld', dialCode: 'Ländervorwahl', phonePlaceholder: 'Telefonnummer',
     privacyBefore: 'Lesen Sie unsere', privacyLink: 'Datenschutzhinweise', privacyAfter: 'zur Verarbeitung von Anfragen und zum Spamschutz.', submit: 'Anfrage senden',
     noscript: 'Dieses Anfrageformular benötigt JavaScript. Nutzen Sie alternativ den E-Mail-Kontaktlink.', security: 'Bitte führen Sie die Sicherheitsprüfung durch.', submitting: 'Wird gesendet…',
     savedReview: 'Ihre Anfrage wurde zur Prüfung gespeichert.', saved: 'Ihre Anfrage ist eingegangen.', notSaved: 'Ihre Anfrage wurde nicht gespeichert. Prüfen Sie das Formular oder kontaktieren Sie uns per E-Mail.', unknown: 'Der Eingang konnte nicht bestätigt werden. Kontaktieren Sie uns bitte, bevor Sie erneut senden.',

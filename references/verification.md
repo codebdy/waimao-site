@@ -43,6 +43,21 @@ SEO
 - [ ] 改一处内容并推送后，网站能自动更新。
 - [ ] 已提交 Google Search Console，站点地图状态为“成功”。
 
+## server 构建的运行时自检
+
+server 模式在本机能打开不代表平台上能运行：本机 Node 支持 `require()` ES 模块，Vercel 函数运行时不支持。交付或推送前构建一次，用关闭该功能的 Node 直接调用构建产物的首页和一个详情页：
+
+```js
+// verify-server.mjs（放在项目根目录临时运行，用后删除）
+const { default: app } = await import('./.vercel/output/functions/_render.func/dist/server/entry.mjs');
+for (const path of ['/', '/products/']) {
+  const res = await app.fetch(new Request('https://example.com' + path));
+  console.log(path, res.status);
+}
+```
+
+运行 `node --no-experimental-require-module --env-file=.env verify-server.mjs`，状态应为 200（未配置 CMS 时为站点自己的 503 页）。出现 `ERR_REQUIRE_ESM` 时按 [astro](astro.md)「已有项目对齐 starter 基础配置」补 `bundleServerDeps()`。构建自检通过后，再打开一次本地预览（`pnpm dev`）的首页确认没有被改坏。Cloudflare 构建按其适配器产物路径做同样检查。
+
 ## 需要运行或外部环境才能验证
 
 响应码、重定向、跨域与表单到达、CMS 实际更新、视觉响应式、运行时密钥、平台预览及域名。只有实际观察后才写“已验证”。未经授权不发送测试询盘给真人、不写生产 CMS、不部署生产。

@@ -54,14 +54,16 @@ export async function handleInquiry(request, env, fetcher = fetch) {
   try { body = await boundedJSON(request); }
   catch (error) { return reply(error.message === 'too_large' ? 413 : 400, { saved: false, error: 'invalid_body' }); }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return reply(400, { saved: false, error: 'invalid_body' });
-  const limits = { name: 120, email: 254, company: 200, mobile: 80, message: 5000, fromUrl: 2048, turnstileToken: 2048 };
+  // Visitor fields match the RXCMS forms API and kingnod-v2: name, email*, mobile, company, message*. Limits follow
+  // rxcms-server ent/schema/enquiry.go (name/company 255, mobile 100); message is stored in full.
+  const limits = { name: 255, email: 254, company: 255, mobile: 100, message: 5000, fromUrl: 2048, turnstileToken: 2048 };
   for (const [field, length] of Object.entries(limits)) {
     if (body[field] !== undefined && (typeof body[field] !== 'string' || body[field].length > length)) return reply(400, { saved: false, error: 'invalid_fields' });
   }
-  if (body.website) return reply(400, { saved: false, error: 'invalid_fields' }); // honeypot; no false success
+  if (body.phone) return reply(400, { saved: false, error: 'invalid_fields' }); // honeypot (named as in kingnod-v2); no false success
   const email = (body.email || '').trim();
   const parts = email.split('@');
-  if (!body.name?.trim() || !body.message?.trim() || parts.length !== 2 || !parts[0] || !parts[1].includes('.') ||
+  if (!body.message?.trim() || parts.length !== 2 || !parts[0] || !parts[1].includes('.') ||
       [...email].some(c => c.trim() === '') || !body.turnstileToken) return reply(400, { saved: false, error: 'required_fields' });
   let fromUrl;
   try {
@@ -81,7 +83,7 @@ export async function handleInquiry(request, env, fetcher = fetch) {
     }
   } catch { return reply(503, { saved: false, error: 'verification_unavailable' }); }
   // Do not forward user-supplied IP headers, secrets, attachment IDs, or arbitrary fields.
-  const payload = { name: body.name.trim(), email, company: (body.company || '').trim(), mobile: (body.mobile || '').trim(), message: body.message.trim(), fromUrl, attachmentIds: [] };
+  const payload = { name: (body.name || '').trim() || parts[0], email, company: (body.company || '').trim(), mobile: (body.mobile || '').trim(), message: body.message.trim(), fromUrl, attachmentIds: [] };
   try {
     const response = await fetcher(new URL(`/api/v1/forms/${encodeURIComponent(form)}`, base), {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),

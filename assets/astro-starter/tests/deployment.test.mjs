@@ -31,3 +31,25 @@ test('invalid or incomplete choices fail instead of silently changing modes', ()
 test('missing server dependency has an actionable error with its cause', async () => {
   await assert.rejects(deploymentConfig({ output: 'server', deployTarget: 'vercel' }, {}, { vercel: async () => { throw new Error('missing'); } }), { message: 'Cannot load @astrojs/vercel. Install an Astro-compatible version before a server build.' });
 });
+test('astro.config.mjs takes output and adapter only from config/deployment.mjs', async () => {
+  // A hand-wired adapter (e.g. @astrojs/node) still builds, but Vercel / Cloudflare then serve 404 for every page.
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../astro.config.mjs', import.meta.url), 'utf8');
+  assert.match(source, /\.\.\.\s*\(?\s*await\s+deploymentConfig\(/, 'astro.config.mjs must spread await deploymentConfig(settings)');
+  assert.doesNotMatch(source, /['"]@astrojs\/(?:node|vercel|cloudflare|netlify)['"]/, 'Do not import an adapter in astro.config.mjs; set output/deployTarget in site.config.mjs');
+  assert.doesNotMatch(source, /^\s*(?:output|adapter)\s*:/m, 'output and adapter come from deploymentConfig, not from astro.config.mjs');
+});
+test('CommonJS packages that require() ESM-only dependencies are bundled for server output', async () => {
+  // Node can require(esm) locally, but the Vercel function runtime throws ERR_REQUIRE_ESM, so pages 500 only online.
+  const { readFile } = await import('node:fs/promises');
+  const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  const config = await readFile(new URL('../astro.config.mjs', import.meta.url), 'utf8');
+  if (pkg.dependencies?.['sanitize-html']) {
+    const bundled = config.match(/noExternal:\s*\[([^\]]*)\]/)?.[1] ?? '';
+    for (const name of ['sanitize-html', 'htmlparser2']) {
+      assert.ok(bundled.includes(`'${name}'`) || bundled.includes(`"${name}"`), `Add '${name}' to vite.ssr.noExternal in astro.config.mjs`);
+    }
+    // Only for builds: in dev, Vite cannot evaluate bundled CommonJS and the preview fails with "require is not defined".
+    assert.match(config, /command === 'build'/, 'Apply ssr.noExternal only when command === "build"');
+  }
+});

@@ -42,6 +42,7 @@ metadata:
 
 - 新建 Astro 站默认 `output: 'static'`。内容来源（本地 / RXCMS API / WordPress REST API）、渲染模式（static / server）、部署平台（Vercel / Cloudflare）分别决定。CMS 不自动意味着 server。
 - 用户明确选择 server，或确认需要请求时渲染后，才切换模式及适配器。维护已有项目时保留现有模式，除非任务要求迁移。
+- 适配器只经 `config/deployment.mjs` 按 `site.config.mjs` 的 `output` / `deployTarget` 选出：server 只支持 `@astrojs/vercel` 和 `@astrojs/cloudflare`，`astro.config.mjs` 里不直接写 `output`、`adapter` 或任何适配器 import，不用 `@astrojs/node` 等自托管适配器。维护已有项目时发现不符（包括 `deployTarget` 为 vercel/cloudflare 以外的值），这不属于“现有模式”，要按 [deployment](references/deployment.md) 改回并告诉用户；starter 的 `tests/deployment.test.mjs` 会拦下这类配置。
 - 不在建站开始时追问部署平台；上下文已有选择或用户已有 Vercel 账号就沿用。尚未决定时继续生成平台中立的 static 站；到发布阶段默认推荐 Cloudflare（免费版允许商业网站使用），并说明 Vercel 免费版（Hobby）仅限个人非商业用途、公司网站需付费版。切换平台通常只改集中配置；检查平台绑定、运行时 API、环境变量和重定向是否也需要迁移。
 - WordPress 作为 API 内容后端，网站前端仍用 Astro；凭证与 RXCMS 一样只放构建/服务端环境变量。默认不生成 WordPress 主题。WordPress 后台仍由已有 PHP / 数据库宿主运行，前端可以部署到 Vercel / Cloudflare。
 - 先读取目标项目指令、依赖、页面壳及真实接口。已有页面改动优先复用组件，保留范围外业务行为。SEO 优化不自动授权修改询盘字段和提交流程。
@@ -78,10 +79,11 @@ metadata:
    - 改版或换域名有旧网址时，在网站的 `config/redirects.mjs` 登记旧地址到新地址（只跳一次，永久 301），运行 `npm run configure:redirects` 生成平台规则并提交。
    - 启用 RXCMS 询盘时读取 [inquiry](references/inquiry.md)。static 可以独立配置询盘函数，不因此切换 server；配置后先生成对应平台入口并提交，再部署。保存、垃圾判定和通知结果分别表达，旧后端通知结果未提供就标未知。客户建站到联调阶段再取得测试站点与收件人，不能要求 skill 使用者在尚未建站时提供这些信息。
    - 涉及 Cookie 弹窗、Google 统计或广告时读取 [consent](references/consent.md)。新模板有默认开启但无 Google ID 的同意框；解释用途和开关，沿用用户已有选择。关闭同时停用随包标签，不注入真实站点的跟踪 ID；交付文档写清配置、数据用途和未验证项。
+   - **基础配置对齐 starter**：新建站直接从 starter 生成，以下各项自带正确；维护或改造不是从 starter 生成的项目时，第一次修改就按 [astro](references/astro.md) 的「已有项目对齐 starter 基础配置」逐项补齐，并告诉用户补了什么：`astro.config.mjs` 经 `config/deployment.mjs` 选适配器、`.gitignore`、服务端打包插件（`bundleServerDeps()`，仅构建时生效）、询盘表单固定字段、starter 的守护测试。补齐后 `npm test` 必须通过。
 5. 涉及路由、索引、内容或 SEO 输出时读取 [seo](references/seo.md)。将发现转为代码修复或有依据的待办，不只输出评分。
 6. 根据目标平台读取 [deployment](references/deployment.md)。在生成项目 README 中写清当前模式、平台、部署操作、环境变量、CMS 更新和平台切换步骤。不能只链接回本 skill。
    - 新手优先使用 GitHub 仓库连接平台的自动构建路线，说明保存、Commit、Push、部署的区别；不为了这条现成功能额外搭建 GitHub Actions。Cloudflare 注册与连接 GitHub 分开解释。客户网站仓库与开源 skill 仓库分开。
-   - 到上传 GitHub 阶段，由 AI 在网站文件夹里初始化 Git 仓库（分支 main），确认 `.gitignore` 排除 `.env`、`node_modules`、`dist` 等后做第一次提交，只在本机、不推送；然后让用户在 GitHub Desktop 用 Add local repository 选中这个文件夹并 Publish。不让用户用 New repository 自己起名新建，那样容易建出一个没有网站文件的空仓库。用户的平台显示框架为 Other 或访问 404 时，先检查仓库根目录有没有网站的 `package.json`。
+   - 到上传 GitHub 阶段，由 AI 在网站文件夹里初始化 Git 仓库（分支 main），确认 `.gitignore` 来自 starter 或已合并 starter 的条目（排除 `node_modules`、`dist`、`.astro`、`.vercel`、`.wrangler`、`.env` 等，`npm test` 里的 gitignore 测试通过），再查看 `git status` 确认没有构建产物或密钥文件后做第一次提交，只在本机、不推送；然后让用户在 GitHub Desktop 用 Add local repository 选中这个文件夹并 Publish。不让用户用 New repository 自己起名新建，那样容易建出一个没有网站文件的空仓库。用户的平台显示框架为 Other 或访问 404 时，先检查仓库根目录有没有网站的 `package.json`，再检查构建日志里的适配器是否与平台一致（见 [deployment](references/deployment.md) 的「部署后全站 404」）。
 7. 按 [verification](references/verification.md) 检查本次改动，报告已验证、未验证和需要用户提供的事项。
 
 ## 新建站分阶段推进
