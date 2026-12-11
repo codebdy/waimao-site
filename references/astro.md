@@ -76,4 +76,22 @@ Tailwind 的基础样式重置会去掉浏览器默认样式，自写组件时�
 - 列表要写 `list-style`，否则没有圆点或编号；
 - 自定义类名不要与 Tailwind 工具类重名（例如 `table-caption`），否则样式被覆盖。
 
+## 页面过渡（ClientRouter）
+
+新建站默认开启 Astro 页面过渡，否则站内每次点击都整页重载，页面会白闪。在共用布局的 `<head>` 里加 `import { ClientRouter } from 'astro:transitions'` 和 `<ClientRouter />`。开启后站内点击只替换 `<body>`，模块脚本不再重跑，所以脚本必须从一开始就按下面的规则写；规则都做到时，开启过渡只是这两行。给已有站点补开时，先加这两行再逐个改脚本，改到一半的脚本不留在用户正在预览的目录里。
+
+- **初始化挂在页面切换事件上**：所有脚本的初始化写成函数，挂在 `astro:page-load`（首屏也会触发）。不在模块顶层直接查 DOM 绑定事件。
+- **全局监听只装一次**：`document`、`window`、`matchMedia` 上的监听只注册一次；每页需要的全局监听用同一个 AbortController 的 signal 注册，在 `astro:before-swap` 里 abort。元素上的监听随 `<body>` 一起被替换，不用清理。
+- **动效必须捕捉页面切换事件**，否则切换页面后动效会不触发，或元素停在隐藏状态：
+  - `astro:before-swap`：断开旧页面的 IntersectionObserver、计时器和 requestAnimationFrame。
+  - `astro:after-swap`（新 `<body>` 已换入、尚未绘制）：把要从初始态开始的元素置回初始态。
+  - `astro:page-load`：重新建观察器、计数动画、轮播；用 AOS 时第一次 `init`，之后 `refreshHard`。
+- **离开页面前统一收尾**（`astro:before-swap`）：关闭打开的 `<dialog>`，清除滚动锁定类，收起菜单，暂停并卸载正在播放的 `<video>`（清掉 src），移除第三方小组件。
+- **第三方小组件**（Turnstile、地图、嵌入播放器）在站内切换后不会自己渲染：在 `astro:page-load` 里检查容器，未渲染就显式 render，离开前 remove。
+- **页面浏览统计**改在 `astro:page-load` 上报，按 `document.body` 去重，首屏交给统计工具自带的上报；与 GA4「根据浏览器历史记录事件统计页面变化」二选一。Cookie 同意组件按 [consent](consent.md) 另行适配。
+- **不走客户端路由的入口**：结果由服务端生成的表单和链接（站内搜索、文件下载、同源原图链接）加 `data-astro-reload`。
+- **页头页脚**用 `transition:name` 保持切换时稳定；只有页头在每一页完全相同时才用 `transition:persist`，用了就要在每次导航后更新当前导航高亮。用户开启「减少动态」时，用 CSS 关掉 `::view-transition-*` 的动画，页面内动效也一并关闭。
+
+验收不能只看构建，按 [verification](verification.md) 的页面过渡项真实点击检查。
+
 框架细节发生变动时核对 [Astro rendering](https://docs.astro.build/en/guides/on-demand-rendering/) 和 [Tailwind Astro guide](https://tailwindcss.com/docs/installation/framework-guides/astro)，不要把某个版本的配置当永久接口。
