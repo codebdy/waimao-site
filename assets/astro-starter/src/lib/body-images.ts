@@ -13,5 +13,7 @@ const sourceName = (src: string) => {
 export function notInBody<T extends { src: ImageMetadata }>(images: T[], body: string | undefined): T[] {
   if (!body) return images;
   const shown = new Set([...body.matchAll(/!\[(?:\\.|[^\]\\])*\]\(\s*<?([^)\s>]+)/g)].map(match => nameOf(match[1])));
+  // Reading image.src.src makes Astro keep the full-size original file in dist; only do it when the body has images.
+  if (!shown.size) return images;
   return images.filter(image => !shown.has(sourceName(image.src.src)));
 }

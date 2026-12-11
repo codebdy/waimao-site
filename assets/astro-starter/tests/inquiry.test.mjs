@@ -119,6 +119,7 @@ test('inquiry forwards exactly the RXCMS/kingnod-v2 visitor fields; name is opti
   assert.equal(sent.name, 'buyer');
   assert.equal(sent.mobile, '+49 30123456');
   const form = await readFile(new URL('../src/components/InquiryForm.astro', import.meta.url), 'utf8');
-  const named = [...form.matchAll(/\sname="([^"]+)"/g)].map(match => match[1]).sort();
+  // A form may render several layouts (e.g. full and compact footer); each may use a subset, never another field.
+  const named = [...new Set([...form.matchAll(/\sname="([^"]+)"/g)].map(match => match[1]))].sort();
   assert.deepEqual(named, ['company', 'email', 'message', 'mobile', 'name', 'phone'], 'Form fields must stay name/email/mobile/company/message (+ honeypot phone)');
 });

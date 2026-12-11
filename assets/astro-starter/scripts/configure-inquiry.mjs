@@ -27,7 +27,8 @@ export async function configureInquiry(root, settings, env = {}, check = false) 
   // Inspect every target before writing anything. Never overwrite or delete a user-owned endpoint/routing file.
   for (const [name, expected] of Object.entries(planned)) {
     let actual = null;
-    try { actual = await readFile(resolve(root, name), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    // Compare with LF line endings: Git on Windows (core.autocrlf) checks generated files out with CRLF.
+    try { actual = (await readFile(resolve(root, name), 'utf8')).replace(/\r\n/g, '\n'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
     current[name] = actual;
     if (actual !== null && actual !== expected && !isGenerated(name, actual)) {
       // Nothing to generate here: a user's own file (e.g. other Pages Functions routes) is left untouched.

@@ -37,7 +37,8 @@ export function redirectFiles(map, vercelJson) {
 }
 
 async function readOptional(path) {
-  try { return await readFile(path, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  // LF line endings: Git on Windows (core.autocrlf) checks generated files out with CRLF.
+  try { return (await readFile(path, 'utf8')).replace(/\r\n/g, '\n'); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
 }
 
 export async function configureRedirects(root, map, check = false) {
