@@ -24,9 +24,13 @@
 - 产品图保持一致的展示比例，保留产品主体、标签和尺寸信息，按内容选择完整展示或裁切。场景图说明用途，技术图和证书须能看清；缺素材时明确待补，不用生成图冒充客户实物或证据。
 - 图片声明尺寸或宽高比，按实际显示尺寸提供合适文件；首屏关键图片避免延迟加载，非首屏图片按需懒加载。字体和图片加载后尽量不挤动正文与按钮。
 - 动效用于解释展开、切换和提交状态，避免逐段入场遮住产品资料。不默认添加轮播、自动播放视频、滚动接管或动画依赖；用户要求或确有用途时，统一按下面的库实现，不混用其他动画库：
-  - **入场与滚动动效统一用 GSAP**（`gsap` 包，ScrollTrigger 管滚动触发，SplitText 管标题逐行，CustomEase 定义全站缓动）；**轮播和图库滑动用 Swiper**。不用 AOS，也不自写 IntersectionObserver + CSS keyframes 的入场脚本：AOS 多年停在 beta、只能做简单淡入，自写脚本在收尾、窗口缩放、字体晚加载、快速滚动等边缘情况下容易出错（实际出过"上滑入场最后顿一下"）。同一元素只由一个库驱动，已用 AOS 的旧站改动效时整体换成 GSAP，不两套并存。体积不是放弃 GSAP 的理由：core + ScrollTrigger + SplitText + CustomEase 实测约 53KB（gzip），一张首屏图片就比它大，模块脚本不阻塞首屏渲染、全站共用一份缓存。
+  - **按动效复杂度二选一，一个站只用一个入场动效库**；**轮播和图库滑动用 Swiper**。不自写 IntersectionObserver + CSS keyframes 的入场脚本：自写脚本在收尾、窗口缩放、字体晚加载、快速滚动等边缘情况下容易出错（实际出过"上滑入场最后顿一下"）。
+    - **简单动效站用 AOS**：只有滚动时淡入、上移、缩放这类单元素入场，没有标题逐行遮罩、时间线编排、滚动联动或 SVG 动画。AOS 只靠属性配置，几 KB，最省事。
+    - **其余用 GSAP**（`gsap` 包，ScrollTrigger 管滚动触发，SplitText 管标题逐行，CustomEase 定义全站缓动）：只要有一处需要上面那些复杂动效，就全站统一用 GSAP，简单入场也用它写，不和 AOS 两套并存。体积不是放弃 GSAP 的理由：core + ScrollTrigger + SplitText + CustomEase 实测约 53KB（gzip），一张首屏图片就比它大，模块脚本不阻塞首屏渲染、全站共用一份缓存。
+    - 拿不准时先按用户给的参考站或设计稿判断要哪些动效；后来加了复杂动效的 AOS 站，把入场整体换成 GSAP，同一元素只由一个库驱动。
   - 用到哪个才通过 npm 安装哪个，锁定确切版本并提交锁文件；只在需要的页面通过 Astro 客户端脚本加载，starter 默认不预装。
   - 首屏标题、首图（LCP 图片）和询价按钮不加入场动效，保证首屏立刻可见；内容始终写在 HTML 里，不靠脚本生成。
+  - **AOS 的写法**（只用于上面说的简单动效站，沿用 kingnod-v2 的做法）：npm 安装 `aos`，在共用布局里 `import 'aos/dist/aos.css'` 一次；全站默认参数统一写在 `<body>` 上（`data-aos-duration="800"`、`data-aos-easing="ease-out-cubic"`、`data-aos-offset="50"`、`data-aos-once="true"`），`AOS.init` 用同样的参数。布局里只放一段客户端脚本：页面存在 `[data-aos]` 且访客未开启“减少动效”时才 `import('aos')` 并初始化；加载失败时给 `<html>` 加兜底 class 并让所有 `[data-aos]` 直接显示。用全局 CSS 保证兜底、减少动效和 `<noscript>` 三种情况下 `[data-aos]` 都是 `opacity: 1; transform: none`，内容绝不因动效被隐藏。标题、描述等常用动效做成共享的属性预设（如描述比标题延迟 100ms），在组件里展开使用，保持全站节奏一致；自定义入场姿态先写在 CSS 里，避免加载前后闪烁。starter 是整页跳转，不需要页面切换后刷新 AOS 的逻辑；引入了 Astro ClientRouter 时再在页面切换事件里刷新。
   - **GSAP 的写法**：全站动效放一个模块（如 `src/scripts/motion.ts`），在共用布局加载一次；时长、位移、错开和缓动做成一份预设（例如内容上移 16px、1.3s、同组错开 0.2s；标题逐行 1s、行间 0.1s），组件只加标记属性，不各写各的参数。
     - 内容入场：`gsap.set` 置初始态，`ScrollTrigger.create({ trigger, start: 'top 82%', once: true, onEnter })` 里 `gsap.to`；`onEnter` 在快速滚过时也会触发，不会留下隐藏内容。同组同时进入的元素按组错开。
     - **每个补间都以 `clearProps`（opacity、visibility、transform）结束**，最后一帧就是 CSS 本来的样子，收尾不换状态、不跳动。不要靠 `animationend` 之类会冒泡的事件判断"整组结束"，子元素先结束会把整组提前掐断。
@@ -35,8 +39,8 @@
     - 用 `gsap.matchMedia()` 或开头判断 prefers-reduced-motion：减少动效时不隐藏、不播放，内容直接显示；无 JavaScript 时内容本来就可见（初始隐藏只由脚本设置）。
   - Swiper 轮播提供上一张/下一张按钮、分页和键盘操作；默认不自动播放，确需自动播放时鼠标悬停或获得焦点即暂停；每张幻灯片的图片和文字照常可被读取。
   - 只给 transform 和 opacity 做动画，不动画宽高、位置等会挤动版面的属性。
-  - 尊重 prefers-reduced-motion：GSAP 用 `gsap.matchMedia()` 只在允许动效时运行，Swiper 关闭自动播放和过渡动画。
-  - 许可：Swiper 为 MIT；GSAP 及其全部插件（含 SplitText、ScrollTrigger）自 2025 年起免费用于商业网站（许可不允许用于开发与 Webflow 竞争的无代码动画工具），实施时以官方许可为准。
+  - 尊重 prefers-reduced-motion：AOS 在减少动效时不初始化、内容直接显示，GSAP 用 `gsap.matchMedia()` 只在允许动效时运行，Swiper 关闭自动播放和过渡动画。
+  - 许可：AOS、Swiper 为 MIT；GSAP 及其全部插件（含 SplitText、ScrollTrigger）自 2025 年起免费用于商业网站（许可不允许用于开发与 Webflow 竞争的无代码动画工具），实施时以官方许可为准。
 
 ## 参照喜欢的网站做风格（风格复刻）
 

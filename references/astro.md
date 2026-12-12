@@ -74,10 +74,10 @@
 ## 样式方案（写死，不另选）
 
 - **样式统一用 Tailwind CSS v4**（`tailwindcss` + `@tailwindcss/vite`，在 `astro.config` 的 `vite.plugins` 注册），入口一个 `src/styles/global.css`：`@import "tailwindcss";` 加 `@theme` 写品牌色、字体、缓动等设计 token。组件里用工具类；确需写的少量自定义 CSS 放进 `@layer components`，不另起一套与 Tailwind 并行的原生 CSS 文件体系。
-- **动效统一用 GSAP**（见 [design](design.md) 的动效条目），轮播用 Swiper；不用 AOS，不自写 IntersectionObserver + keyframes 入场脚本。
+- **动效按复杂度二选一**（见 [design](design.md) 的动效条目）：只有简单滚动淡入/上移的站用 AOS，有标题逐行、时间线、滚动联动等复杂动效的站全站用 GSAP；轮播用 Swiper；不自写 IntersectionObserver + keyframes 入场脚本。
 - 版本：新建或改造时安装当时的最新稳定版，`--save-exact` 锁定确切版本并提交锁文件；之后升级单独做、单独验证。
 - **按 Figma 等设计稿还原也一样**：用 Tailwind 的 flex/grid、间距和字号 token 还原外观，不把画板绝对坐标搬进页面（不整页 `position: absolute` 定位、不用 `100vw / 1920` 这类画板缩放单位驱动全站尺寸、不按 Figma JSON 逐节点渲染）。这样做出来的页面手机端要靠大量补丁覆盖，改一处牵动全局。设计稿的数值做成 `@theme` token；与画板像素差几像素可以接受，响应式和可维护优先。
-- 接手已有站点发现不是这套（原生 CSS 大文件、画板坐标渲染、AOS 或自写入场脚本）时，告诉用户差异和改造代价；站点还没上线的，建议整体换成这套。
+- 接手已有站点发现不是这套（原生 CSS 大文件、画板坐标渲染、自写入场脚本、AOS 与 GSAP 混用，或复杂动效硬用 AOS 凑）时，告诉用户差异和改造代价；站点还没上线的，建议整体换成这套。
 
 Tailwind 的基础样式重置会去掉浏览器默认样式，自写组件时注意补回：
 - `<dialog>` 弹窗要写 `margin: auto`，否则弹窗贴在左上角，不在屏幕中间；
@@ -93,7 +93,7 @@ Tailwind 的基础样式重置会去掉浏览器默认样式，自写组件时�
 - **动效必须捕捉页面切换事件**，否则切换页面后动效会不触发，或元素停在隐藏状态：
   - `astro:before-swap`：断开旧页面的 IntersectionObserver、计时器和 requestAnimationFrame。
   - `astro:after-swap`（新 `<body>` 已换入、尚未绘制）：把要从初始态开始的元素置回初始态。
-  - `astro:page-load`：重新建观察器、计数动画、轮播和 GSAP 动效；GSAP 在 `astro:before-swap` 里对本页的 `gsap.context()` 调 `revert()`（连同 ScrollTrigger、SplitText 一起清掉），新页面再建。
+  - `astro:page-load`：重新建观察器、计数动画、轮播和动效；用 AOS 时第一次 `init`，之后 `refreshHard`；GSAP 在 `astro:before-swap` 里对本页的 `gsap.context()` 调 `revert()`（连同 ScrollTrigger、SplitText 一起清掉），新页面再建。
 - **离开页面前统一收尾**（`astro:before-swap`）：关闭打开的 `<dialog>`，清除滚动锁定类，收起菜单，暂停并卸载正在播放的 `<video>`（清掉 src），移除第三方小组件。
 - **第三方小组件**（Turnstile、地图、嵌入播放器）在站内切换后不会自己渲染：在 `astro:page-load` 里检查容器，未渲染就显式 render，离开前 remove。
 - **页面浏览统计**改在 `astro:page-load` 上报，按 `document.body` 去重，首屏交给统计工具自带的上报；与 GA4「根据浏览器历史记录事件统计页面变化」二选一。Cookie 同意组件按 [consent](consent.md) 另行适配。
