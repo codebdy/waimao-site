@@ -103,8 +103,8 @@ function mapAuthor(author, authorId) {
   return Number.isInteger(id) && id > 0 && name ? { id, name } : null;
 }
 
-// Product or post category (list row): the archive /products/categories/<slug>/ or /posts/categories/<slug>/ shows
-// name, description and, on page 1, content.
+// Product or post category (list row merged with its detail's content and meta, see loadRXCatalog): the archive
+// /products/categories/<slug>/ or /posts/categories/<slug>/ shows name, description and, on page 1, content.
 export function mapRXCategory(entry) {
   if (!['product_category', 'post_category'].includes(entry?.type) || !entry.data) throw new Error('Expected RXCMS category entry.');
   const data = entry.data;
@@ -148,8 +148,17 @@ export async function loadRXCatalog(env, locale, fetcher = fetch) {
   const authorIds = new Set(posts.map(post => post.author?.id).filter(Boolean));
   const users = authorIds.size ? (await client.listAll('user', { locale: language.abbr })).filter(user => authorIds.has(user.id)).map(mapRXUser) : [];
   // Category archives only for categories this language really has (kingnod-v2 site-paths: own-locale rows only).
-  const ownCategories = async type => (await client.listAll(type, { locale: language.abbr }))
-    .filter(item => item.locale === language.abbr && item.slug).map(mapRXCategory);
+  // The category list carries name, parentId, description and media only; content and meta (SEO title, description,
+  // robots) come with the detail (content_api.go categoryDetailData), so each own category is read once more.
+  const ownCategories = async type => {
+    const categories = [];
+    for (const item of (await client.listAll(type, { locale: language.abbr })).filter(row => row.locale === language.abbr && row.slug)) {
+      const detail = await client.detail(type, segment(item.slug), language.abbr);
+      if (!detail || detail.id !== item.id || detail.locale !== language.abbr) throw new Error('RXCMS category detail does not match its list entry; build stopped.');
+      categories.push(mapRXCategory({ ...item, data: { ...item.data, content: detail.data?.content, meta: detail.data?.meta } }));
+    }
+    return categories;
+  };
   const productCategories = await ownCategories('product_category');
   const postCategories = await ownCategories('post_category');
   return { products: uniqueSlugs(products.map(mapRXEntry)), posts: uniqueSlugs(posts), users,

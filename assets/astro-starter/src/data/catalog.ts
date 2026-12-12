@@ -9,7 +9,7 @@ import { localePath } from '../i18n/urls.mjs';
 import redirects from '../../config/redirects.mjs';
 import { PRODUCT_BASE, POST_BASE, DEFAULT_PRODUCTS_PER_PAGE, DEFAULT_POSTS_PER_PAGE, productHref, postHref, postListHref, productListHref,
   productCategoryHref, postCategoryHref, postTagHref, authorHref, CONTACT_PATH, PRIVACY_PATH, SEARCH_PATH, HOME_PATH,
-  pageCount, categoryArchives, tagArchives } from '../lib/paths.mjs';
+  pageCount, categoryArchives, tagArchives, noindexCategoryLists, categoryNoindex } from '../lib/paths.mjs';
 // Product or post category (the two never mix: products/categories/<slug>/ vs posts/categories/<slug>/).
 export interface Category {
   key?: string; slug: string; title: string; description: string; contentHtml?: string;
@@ -180,23 +180,30 @@ function listRoutes(code: string, kind: ListKind, key: string, items: (Product |
     };
   });
 }
+// site.config.mjs noindexCategories (fallback to the CMS robots field): checked against every language's categories.
+const noindexLists = noindexCategoryLists((settings as { noindexCategories?: unknown }).noindexCategories, {
+  products: i18n.locales.flatMap(({ code }) => (getCatalog(code).productCategories ?? []).map(category => category.slug)),
+  posts: i18n.locales.flatMap(({ code }) => (getCatalog(code).postCategories ?? []).map(category => category.slug)),
+});
 // One inventory drives translated routes, alternates, language links and sitemap.
 const allRoutes: PageRoute[] = i18n.locales.flatMap(({ code }): PageRoute[] => {
   const { products, posts, productCategories = [], postCategories = [] } = getCatalog(code);
-  // An empty category archive or a CMS-noindexed category stays reachable but out of the index and sitemap.
-  const archiveNoindex = (items: unknown[], category: Category) => items.length === 0 || !!category.noindex;
+  // An empty, CMS-noindexed (meta.seoRobots) or configured (noindexCategories) category archive stays reachable
+  // but out of the index and sitemap.
+  const archiveNoindex = (items: unknown[], category: Category, kind: 'products' | 'posts') =>
+    categoryNoindex(category, items.length, noindexLists[kind]);
   return [
     { key: 'home', kind: 'home', locale: code, path: homePath(code) },
     ...listRoutes(code, 'products', 'products', products, page => productListPath(code, page)),
     // Archives only for categories this language has; RXCMS pairs translations by slug, local files by key.
     ...categoryArchives(productCategories, products).flatMap(({ category, items }) => listRoutes(code, 'product-category',
       `product-category:${category.key ?? category.slug}`, items, page => localePath(productCategoryHref(category.slug, page), code),
-      { category, noindex: archiveNoindex(items, category) })),
+      { category, noindex: archiveNoindex(items, category, 'products') })),
     // An empty post list keeps page 1 (noindex, no nav link) so the section address never 404s.
     ...listRoutes(code, 'posts', 'posts', posts, page => postListPath(code, page), { noindex: posts.length === 0 }),
     ...categoryArchives(postCategories, posts).flatMap(({ category, items }) => listRoutes(code, 'post-category',
       `post-category:${category.key ?? category.slug}`, items, page => localePath(postCategoryHref(category.slug, page), code),
-      { category, noindex: archiveNoindex(items, category) })),
+      { category, noindex: archiveNoindex(items, category, 'posts') })),
     // Tag archives: navigation only, always noindex and out of the sitemap (kingnod-v2); never paired across languages.
     ...tagArchives(posts).flatMap(({ name, posts: items }) => listRoutes(code, 'post-tag', `post-tag:${code}:${name}`, items,
       page => localePath(postTagHref(name, page), code), { tag: name, noindex: true })),

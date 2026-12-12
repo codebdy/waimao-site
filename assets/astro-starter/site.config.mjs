@@ -22,6 +22,10 @@ export default {
   // archives. Posts: /posts/, /posts/page/<n>/, post category and tag archives.
   productsPerPage: 12,
   postsPerPage: 9,
+  // Category archives kept noindex and out of the sitemap (all their list pages), by category slug. Fallback only:
+  // with RXCMS set the category's robots (meta.seoRobots "noindex, follow") in the CMS instead, then empty this list.
+  // Write the reason and date next to each entry. Example: { products: ['pumps'], posts: [] }
+  noindexCategories: { products: [], posts: [] },
   email: '', // Confirm the real address before enabling the contact link.
   cookieConsent: {
     enabled: true, // false disables BOTH the dialog and this Google integration.

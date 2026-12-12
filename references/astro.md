@@ -69,7 +69,7 @@
 - 路由文件：`src/pages/products/`（`[slug].astro`、`index.astro`、`page/[page].astro`、`categories/[slug]/[...page].astro`）、`src/pages/posts/`（`[slug].astro`、`index.astro`、`page/[page].astro`、`categories/[slug]/[...page].astro`、`tags/[name]/[...page].astro`），非默认语言全部由 `src/pages/[locale]/[...path].astro` 按页面清单生成。`products/index.astro` 和 `posts/index.astro` 分别是产品、文章的列表视图，分类页、标签页、分页复用它们。
 - 分类和标签只为**该语言实际存在**的生成：RXCMS 取 `product_category` / `post_category` 列表里 locale 等于本语言的行（回落来的其他语言分类不算），本地取 `src/content/categories/<语言>/`（产品分类）和 `src/content/post-categories/<语言>/`（文章分类）；标签取该语言文章的 `tags`。分类译文配对：RXCMS 按相同 slug，本地按共享 key。
 - **面包屑**：详情页为「首页 › 栏目 › 分类 › 当前页」，分类只在该语言确实生成了这个分类页时出现并加链接（`productCategoryPath()` / `postCategoryPath()`；被 `config/redirects.mjs` 跳走的分类同样不链）；否则为「首页 › 栏目 › 当前页」。文章标签只在该语言有标签页时加链接（`postTagPath()`）。可见面包屑与 BreadcrumbList 一致。
-- 每页条数：`site.config.mjs` 的 `productsPerPage`、`postsPerPage`。栏目显示名在 `src/i18n/ui.mjs`（`nav.articles`、`articles.title` 等），与路径无关。
+- 每页条数：`site.config.mjs` 的 `productsPerPage`、`postsPerPage`。分类页不收录的兜底名单：`noindexCategories: { products: [slug…], posts: [slug…] }`（RXCMS 站首选后台分类的 robots，见 [RXCMS 字段参考](rxcms-fields.md)「不收录怎么控制」）；写错 slug 构建失败。栏目显示名在 `src/i18n/ui.mjs`（`nav.articles`、`articles.title` 等），与路径无关。
 - 守护测试：`tests/paths.test.mjs` 检查路径函数、保留的语言代码和路由文件位置（不允许 `src/pages/articles/`）；`tests/build-fixtures.mjs` 在 RXCMS 与本地 Markdown 两种构建里检查分页、分类、标签、noindex、sitemap、hreflang 和尾斜杠。
 
 本地分类：产品分类放 `src/content/categories/<语言>/<文件>.md`，文章分类放 `src/content/post-categories/<语言>/<文件>.md`；frontmatter 为 `key`、`slug`、`title`、`description`，可选 `seoTitle`、`seoDescription`；正文是分类介绍，只在分类页第 1 页显示。各语言版本共用 key（与产品相同）。产品或文章 frontmatter 加 `category: <同语言分类的 slug>`，文章还可加 `tags: [标签名, …]`；写了不存在的分类构建报错并指出文件。RXCMS 分类介绍取 `data.content`，SEO 取 `data.meta`。

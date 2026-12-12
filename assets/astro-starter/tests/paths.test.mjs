@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { PRODUCT_BASE, POST_BASE, listPageHref, pageCount, pageItems, productHref, productListHref, productCategoryHref,
-  postHref, postListHref, postCategoryHref, postTagHref, authorHref, routableTag, tagArchives, categoryArchives,
+  postHref, postListHref, postCategoryHref, postTagHref, authorHref, routableTag, tagArchives, categoryArchives, noindexCategoryLists, categoryNoindex,
   HOME_PATH, ABOUT_PATH, CONTACT_PATH, PRIVACY_PATH, TERMS_PATH, SEARCH_PATH } from '../src/lib/paths.mjs';
 import { resolveI18n } from '../src/i18n/config.mjs';
 import { localePath } from '../src/i18n/urls.mjs';
@@ -86,4 +86,21 @@ test('route folders match the URL rules', () => {
     assert.ok(existsSync(new URL(`../src/pages/${file}`, import.meta.url)), `src/pages/${file} must exist`);
   }
   assert.ok(!existsSync(new URL('../src/pages/articles', import.meta.url)), 'posts are served from /posts/, not /articles/');
+});
+
+test('noindexCategories: fallback list checked against real categories; any noindex reason keeps an archive out', () => {
+  const known = { products: ['pumps', 'valves'], posts: ['news'] };
+  assert.deepEqual(noindexCategoryLists(undefined, known), { products: [], posts: [] });
+  assert.deepEqual(noindexCategoryLists({ products: ['pumps'] }, known), { products: ['pumps'], posts: [] });
+  // A typo, the wrong kind or the old flat-array form must stop the build instead of leaving a page indexed.
+  assert.throws(() => noindexCategoryLists({ products: ['pump'] }, known), /pump, which is not a product category/);
+  assert.throws(() => noindexCategoryLists({ posts: ['pumps'] }, known), /not a post category/);
+  assert.throws(() => noindexCategoryLists(['pumps'], known), /must be \{ products/);
+  assert.throws(() => noindexCategoryLists({ tags: [] }, known), /only products and posts/);
+  assert.throws(() => noindexCategoryLists({ products: 'pumps' }, known), /list of category slugs/);
+  const pumps = { slug: 'pumps' };
+  assert.equal(categoryNoindex(pumps, 3), false);
+  assert.equal(categoryNoindex(pumps, 0), true, 'empty archive');
+  assert.equal(categoryNoindex({ ...pumps, noindex: true }, 3), true, 'CMS meta.seoRobots noindex');
+  assert.equal(categoryNoindex(pumps, 3, ['pumps']), true, 'site.config.mjs list');
 });

@@ -53,7 +53,7 @@ starter 把规则集中写在 `assets/astro-starter/src/lib/paths.mjs`，测试�
 - starter 里所有地址都由 `src/lib/paths.mjs` 的路径函数生成，`src/data/catalog.ts` 把它们加上语言前缀后组成页面清单 `pageRoutes`。路由（`getStaticPaths`）、canonical、hreflang、语言切换、sitemap、面包屑和 BreadcrumbList、导航、分类菜单、分页链接、搜索结果链接，以及 `config/redirects.mjs` 目标地址的构建检查，都从这份清单取地址。
 - 页面和组件里不手写路径字符串；要链接某页就调用对应函数（`productPath()`、`postPath()`、`postCategoryPath()`、`contactPath()` 等）。面包屑和文章标签只在目标页确实生成时才加链接（`productCategoryPath()`、`postCategoryPath()`、`postTagPath()` 找不到就返回空）。
 - 内容正文（Markdown 或 RXCMS 正文）里链接本站页面时，任何语言都写默认语言的站内绝对路径并带尾斜杠，例如 `/products/sample-pump/`、`/posts/how-to-choose-a-pump/`、`/contact/`；不写完整域名、不写 `/articles/`、不带查询参数。本地 Markdown 在非默认语言页面会自动换成本语言版本的地址。
-- 进 sitemap 的只有可收录页面。不进 sitemap、且输出 noindex 的有：标签归档、搜索页、404、后台标记 noindex 的内容，以及 starter 的两个取舍——该语言有这个分类但一条内容都没有的分类归档、一篇文章都没有的文章列表。
+- 进 sitemap 的只有可收录页面。不进 sitemap、且输出 noindex 的有：标签归档、搜索页、404、后台标记 noindex 的内容和分类、`site.config.mjs` 的 `noindexCategories` 列出的分类，以及 starter 的两个取舍——该语言有这个分类但一条内容都没有的分类归档、一篇文章都没有的文章列表。怎么设见 [RXCMS 字段参考](rxcms-fields.md)「不收录怎么控制」。
 
 ## 改造现有站：核对与迁移
 
@@ -74,7 +74,7 @@ starter 把规则集中写在 `assets/astro-starter/src/lib/paths.mjs`，测试�
 - **分类决定分类页和面包屑**：文章、产品的 `category` 填本站本语言已有分类的 slug（rxcms-publish「输入格式」「门禁」）。该语言有这个分类时，网站生成 `/posts/categories/<slug>/` 或 `/products/categories/<slug>/`，详情页面包屑链到它。
 - **标签生成标签页**：文章的本语言标签名会成为 `/posts/tags/<标签名>/`（noindex）。标签名不要含 `/ \ ? # %`，否则没有标签页。
 - **正文内链**按上文写站内绝对路径、带尾斜杠，例如询盘卡片链接写 `/contact/`（文章正文里的 `/contact/` 在其他语言页面会换成该语言的联系页）。
-- **后台 SEO 的 robots 填 noindex** 的内容，网站照常生成页面，但 noindex、不进 sitemap 和 hreflang。
+- **后台 SEO 的 robots 填 noindex** 的内容和分类，网站照常生成页面，但 noindex、不进 sitemap 和 hreflang。取值写法与当前后台界面能否填写见 [RXCMS 字段参考](rxcms-fields.md)「不收录怎么控制」。
 - 写入后台不等于网站已更新：static 站要重新构建部署（rxcms-publish「部署钩子」）。部署后打开对应网址核对页面存在、canonical 是这个地址、sitemap 里有它。
 
 ## kingnod-v2 对照与 starter 的取舍

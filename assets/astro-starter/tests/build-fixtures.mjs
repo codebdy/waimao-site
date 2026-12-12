@@ -77,6 +77,14 @@ globalThis.fetch = async input => {
       const item = rx.products.find(p => p.slug === slug && p.locale === url.searchParams.get('locale'));
       return item ? Response.json(item) : new Response(null, { status: 404 });
     }
+    // Like content_api.go: category content and meta only in the detail (base-language fallback when this language has none).
+    const detailType = ['product_category', 'post_category'].find(type => url.pathname.startsWith('/api/v1/content/' + type + '/'));
+    if (detailType) {
+      const slug = decodeURIComponent(url.pathname.slice(('/api/v1/content/' + detailType + '/').length));
+      const same = (detailType === 'product_category' ? rx.productCategories : rx.postCategories).filter(c => c.slug === slug);
+      const item = same.find(c => c.locale === url.searchParams.get('locale')) ?? same.find(c => c.locale === 'en') ?? same[0];
+      return item ? Response.json(item) : new Response(null, { status: 404 });
+    }
     const user = url.pathname.endsWith('/user');
     // Category lists come back whole; the German request also gets the English rows (a fallback), which must not become German archives.
     const categories = url.pathname.endsWith('/product_category') || url.pathname.endsWith('/post_category');
@@ -85,7 +93,8 @@ globalThis.fetch = async input => {
     if (!rows) throw new Error('Unexpected RXCMS fixture route');
     // Like the API: content is per language; members come back for every language (base-language fallback).
     const all = (user || categories ? rows : rows.filter(item => item.locale === url.searchParams.get('locale')))
-      .map(({ data: { faqs, ...data }, ...item }) => ({ ...item, data }));
+      .map(({ data: { faqs, ...data }, ...item }) => ({ ...item, data }))
+      .map(({ data: { content, meta, ...data }, ...item }) => ({ ...item, data: categories ? data : { ...data, content, meta } }));
     const page = Number(url.searchParams.get('page')), pageSize = Number(url.searchParams.get('pageSize'));
     return Response.json({ items: all.slice((page-1)*pageSize, page*pageSize), total: all.length, page, pageSize });
   }
@@ -275,6 +284,8 @@ globalThis.fetch = async input => {
       const sitemap = await readFile(join(work, 'dist/sitemap.xml'), 'utf8');
       assert.ok(htmlPages.has('/products/categories/pumps/') && sitemap.includes('/products/categories/pumps/'));
       assert.ok(htmlPages.get('/products/categories/pumps/').text.includes('Synthetic category introduction'));
+      // Category content and SEO title come from the category detail (the list row has neither).
+      assert.equal(htmlPages.get('/products/categories/pumps/').graph.find(node => node['@type'] === 'WebPage').name, 'Sample pumps');
       // Exists in this language but has no live product: reachable, noindex, not in the sitemap.
       assert.equal(htmlPages.get('/products/categories/valves/').tags.find(tag => tag.attrs.name === 'robots').attrs.content, 'noindex, follow');
       assert.ok(!sitemap.includes('/products/categories/valves/'));

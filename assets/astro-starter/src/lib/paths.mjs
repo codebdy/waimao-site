@@ -88,6 +88,42 @@ export function categoryArchives(categories, items) {
 }
 
 /**
+ * site.config.mjs noindexCategories ({ products: [slug…], posts: [slug…] }): category archives kept out of the index
+ * whatever the CMS says. Fallback for while a category's robots cannot be set in the CMS (references/rxcms-fields.md);
+ * the CMS field (meta.seoRobots) is the first choice. Each slug must be a category of that kind in at least one
+ * language, so a typo cannot leave a page indexed. Returns both lists (empty when the setting is absent).
+ * @param {unknown} setting
+ * @param {{ products: string[], posts: string[] }} known category slugs of each kind, all languages
+ * @returns {{ products: string[], posts: string[] }}
+ */
+export function noindexCategoryLists(setting, known) {
+  const lists = { products: [], posts: [] };
+  if (setting === undefined || setting === null) return lists;
+  if (typeof setting !== 'object' || Array.isArray(setting)) {
+    throw new Error('site.config.mjs noindexCategories must be { products: [slug…], posts: [slug…] }.');
+  }
+  for (const [kind, slugs] of Object.entries(setting)) {
+    if (!Object.hasOwn(lists, kind)) throw new Error(`site.config.mjs noindexCategories.${kind}: only products and posts are allowed.`);
+    if (!Array.isArray(slugs) || slugs.some(slug => typeof slug !== 'string')) throw new Error(`site.config.mjs noindexCategories.${kind} must be a list of category slugs.`);
+    for (const slug of slugs) {
+      if (!known[kind].includes(slug)) throw new Error(`site.config.mjs noindexCategories.${kind} lists ${slug}, which is not a ${kind === 'products' ? 'product' : 'post'} category of this site.`);
+    }
+    lists[kind] = [...slugs];
+  }
+  return lists;
+}
+
+/**
+ * Whether a category archive (all its list pages) stays noindex and out of the sitemap: no items, robots noindex in
+ * the CMS (meta.seoRobots), or listed in site.config.mjs noindexCategories. Any one of them is enough.
+ * @param {{ slug: string, noindex?: boolean }} category
+ * @param {number} itemCount
+ * @param {string[]} [listed]
+ */
+export const categoryNoindex = (category, itemCount, listed = []) =>
+  itemCount === 0 || Boolean(category.noindex) || listed.includes(category.slug);
+
+/**
  * Tag archives for one language, derived from that language's posts (tag name → its posts, first-use order).
  * Only routable names (routableTag) get an archive.
  * @template {{ tags?: string[] }} P

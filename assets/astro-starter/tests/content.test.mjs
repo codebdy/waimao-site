@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createRXCMSClient, mapRXEntry, mapRXUser, mapRXCategory, loadRXCatalog, stableMedia } from '../src/lib/content/rxcms.mjs';
+import { createRXCMSClient, mapRXEntry, mapRXUser, loadRXCatalog, stableMedia } from '../src/lib/content/rxcms.mjs';
 import { createWordPressClient, mapWordPressPost } from '../src/lib/content/wordpress.mjs';
 import { ContentError, uniqueSlugs } from '../src/lib/content/http.mjs';
 
@@ -191,33 +191,58 @@ test('a malformed video URL is dropped instead of breaking the build', async () 
   assert.ok(html.includes('<video') && !html.includes('src=') && !html.includes('data-hls'));
 });
 
+// Like content_api.go: a category list row carries name, parentId, description and media, never content or meta;
+// the detail adds content (when not empty) and meta (when a PageMeta is attached) and falls back to the base language.
+const listRow = ({ data: { content, meta, ...data }, ...row }) => ({ ...row, data });
+const categoryFetcher = (type, rows) => async url => {
+  if (url.pathname.endsWith('/config')) return Response.json(fixture.config);
+  if (url.pathname.endsWith(`/${type}`)) return page(rows.map(listRow), rows.length, 1, 100);
+  const prefix = `/api/v1/content/${type}/`;
+  if (url.pathname.startsWith(prefix)) {
+    const slug = decodeURIComponent(url.pathname.slice(prefix.length)), same = rows.filter(row => row.slug === slug);
+    const hit = same.find(row => row.locale === url.searchParams.get('locale')) ?? same.find(row => row.locale === 'en') ?? same[0];
+    return hit ? Response.json(hit) : new Response(null, { status: 404 });
+  }
+  return page([], 0, 1, 100);
+};
+
 test('RXCMS product categories: only this language\'s own rows become archives', async () => {
-  const fetcher = async url => {
-    if (url.pathname.endsWith('/config')) return Response.json(fixture.config);
-    // The German category request also returns English rows (fallback); they must not become German archives.
-    if (url.pathname.endsWith('/product_category')) return page([...fixture.productCategories,
-      { id: 303, type: 'product_category', slug: 'pumpen', locale: 'de', data: { name: 'Pumpen' } }], 3, 1, 100);
-    return page([], 0, 1, 100);
-  };
+  // The German category request also returns English rows (fallback); they must not become German archives.
+  const fetcher = categoryFetcher('product_category', [...fixture.productCategories,
+    { id: 303, type: 'product_category', slug: 'pumpen', locale: 'de', data: { name: 'Pumpen' } }]);
   const de = await loadRXCatalog(env, 'de', fetcher);
   assert.deepEqual(de.productCategories.map(c => c.slug), ['pumpen']);
   const en = await loadRXCatalog(env, 'en', fetcher);
   assert.deepEqual(en.productCategories.map(c => c.slug), ['pumps', 'valves']);
-  const pumps = mapRXCategory(fixture.productCategories[0]);
+  // content and meta come from the detail, not the list row.
+  const pumps = en.productCategories[0];
   assert.equal(pumps.title, 'Pumps'); assert.equal(pumps.seoTitle, 'Sample pumps'); assert.ok(pumps.contentHtml.includes('<h2'));
   assert.equal(mapRXEntry(fixture.products[0]).category.slug, 'pumps');
 });
 
+test('RXCMS category robots: meta.seoRobots from the detail makes the archive noindex; a mismatching detail stops the build', async () => {
+  const rows = [{ id: 501, type: 'product_category', slug: 'fire-glass', locale: 'en',
+    data: { name: 'Fire glass', description: 'Fictional.', meta: { seoTitle: '', seoDescription: '', seoRobots: 'noindex, follow' } } }];
+  const [category] = (await loadRXCatalog(env, 'en', categoryFetcher('product_category', rows))).productCategories;
+  assert.equal(category.noindex, true);
+  // An empty robots value (PageMeta attached but the field never filled) and a missing meta both leave it indexable.
+  for (const meta of [{ seoRobots: '' }, undefined]) {
+    const [plain] = (await loadRXCatalog(env, 'en', categoryFetcher('product_category', [{ ...rows[0], data: { ...rows[0].data, meta } }]))).productCategories;
+    assert.equal(plain.noindex, false);
+  }
+  // The detail answers with the base-language row when this language has none (content_api.go fallback): never merged.
+  const fallback = async url => url.pathname.endsWith('/product_category/fire-glass') ? Response.json({ ...rows[0], id: 502, locale: 'de' })
+    : categoryFetcher('product_category', rows)(url);
+  await assert.rejects(loadRXCatalog(env, 'en', fallback), /category detail does not match/);
+});
+
 test('RXCMS post categories: own-language rows only; posts keep their category slug', async () => {
-  const fetcher = async url => {
-    if (url.pathname.endsWith('/config')) return Response.json(fixture.config);
-    // Category lists are not filtered by language here, like a fallback response.
-    if (url.pathname.endsWith('/post_category')) return page(fixture.postCategories, fixture.postCategories.length, 1, 100);
-    return page([], 0, 1, 100);
-  };
+  // Category lists are not filtered by language here, like a fallback response.
+  const fetcher = categoryFetcher('post_category', fixture.postCategories);
   assert.deepEqual((await loadRXCatalog(env, 'de', fetcher)).postCategories.map(c => [c.slug, c.title]), [['news', 'Neuigkeiten']]);
-  assert.deepEqual((await loadRXCatalog(env, 'en', fetcher)).postCategories.map(c => c.slug), ['news', 'guides']);
-  assert.equal(mapRXCategory(fixture.postCategories[0]).contentHtml.includes('Synthetic post category introduction'), true);
+  const en = await loadRXCatalog(env, 'en', fetcher);
+  assert.deepEqual(en.postCategories.map(c => c.slug), ['news', 'guides']);
+  assert.equal(en.postCategories[0].contentHtml.includes('Synthetic post category introduction'), true);
   assert.deepEqual(mapRXEntry(fixture.posts[0]).category, { slug: 'news', name: 'News' });
   assert.deepEqual(mapRXEntry(fixture.posts[0]).tags, ['Packaging', 'Pool care']);
 });
