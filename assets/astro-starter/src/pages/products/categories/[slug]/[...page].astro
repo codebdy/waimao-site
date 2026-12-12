@@ -1,0 +1,17 @@
+---
+// /products/categories/<slug>/ and /products/categories/<slug>/page/<n>/ (n >= 2) in the default language,
+// only for categories this language has (src/data/catalog.ts). Never /products/?category=<slug>.
+import Products from '../../index.astro';
+import { pageRoutes, type PageRoute } from '../../../../data/catalog';
+import { i18n } from '../../../../i18n/config.mjs';
+export const prerender = true;
+export function getStaticPaths() {
+  return pageRoutes.filter(page => page.kind === 'product-category' && page.locale === i18n.defaultLocale).map(route => ({
+    params: { slug: route.list!.category!.slug, page: route.list!.page === 1 ? undefined : `page/${route.list!.page}` },
+    props: { route },
+  }));
+}
+interface Props { route: PageRoute; }
+const { route } = Astro.props;
+---
+<Products locale={route.locale} route={route} />

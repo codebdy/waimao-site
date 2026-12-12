@@ -2,6 +2,7 @@
 import settings from '../../site.config.mjs';
 import { i18n } from '../i18n/config.mjs';
 import { localePath } from '../i18n/urls.mjs';
+import { PRIVACY_PATH } from '../lib/paths.mjs';
 import { useUi } from '../i18n/ui.mjs';
 import { countries } from '../data/country-dial-codes.mjs';
 // Visitor fields are fixed to the RXCMS forms API and kingnod-v2: name, email*, mobile, company, message*.
@@ -28,7 +29,7 @@ const messages = { security: t.security, submitting: t.submitting, savedReview: 
   <label>{t.company} <small>({t.optional})</small> <input class="block w-full rounded border p-2" name="company" maxlength="255" autocomplete="organization" /></label>
   <label>{t.message} <small>({t.required})</small> <textarea class="block w-full rounded border p-2" name="message" rows="6" required maxlength="5000"></textarea></label>
   <div hidden aria-hidden="true"><label>{t.website} <input name="phone" tabindex="-1" autocomplete="off" /></label></div>
-  <p>{t.privacyBefore} <a class="underline" href={localePath('/privacy-policy/', locale)}>{t.privacyLink}</a> {t.privacyAfter}</p>
+  <p>{t.privacyBefore} <a class="underline" href={localePath(PRIVACY_PATH, locale)}>{t.privacyLink}</a> {t.privacyAfter}</p>
   <div class="cf-turnstile" data-sitekey={settings.inquiry.turnstileSiteKey} data-action="inquiry" data-language={i18n.locales.find(item => item.code === locale)!.htmlLang}></div>
   <button class="button justify-center" type="submit">{t.submit}</button>
   <p role="status" aria-live="polite" data-inquiry-status></p>

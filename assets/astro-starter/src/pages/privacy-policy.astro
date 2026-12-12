@@ -5,6 +5,7 @@ import Container from '../components/Container.astro';
 import settings from '../../site.config.mjs';
 import { i18n } from '../i18n/config.mjs';
 import { localePath } from '../i18n/urls.mjs';
+import { CONTACT_PATH } from '../lib/paths.mjs';
 import { useUi } from '../i18n/ui.mjs';
 interface Props { locale?: string; }
 const { locale = i18n.defaultLocale } = Astro.props;
@@ -23,6 +24,6 @@ const t = useUi(locale).privacy;
     <h2 class="text-2xl font-semibold">{t.dataTitle}</h2>
     <p>{t.dataNotice}</p>
     {settings.inquiry.provider === 'rxcms' ? <p>{t.inquiryEnabled}</p> : <p>{t.inquiryDisabled}</p>}
-    <a class="underline" href={localePath('/contact/', locale)}>{t.contact}</a>
+    <a class="underline" href={localePath(CONTACT_PATH, locale)}>{t.contact}</a>
   </Container>
 </SiteLayout>

@@ -44,12 +44,12 @@
 
 手工维护和内容发布工具写入的本地内容都按这一份约定，两边写出的文件可以互换：
 
-- 位置：`src/content/<products|articles>/<语言代码>/<文件>.md`，标准 Markdown（不用 MDX）。同一内容的各语言版本共用 `key`；slug 可以相同也可以各语言不同。
+- 位置：`src/content/<products|articles>/<语言代码>/<文件>.md`，标准 Markdown（不用 MDX）。同一内容的各语言版本共用 `key`；slug 可以相同也可以各语言不同。`articles` 只是本地文章集合的文件夹名，文章网址是 `/posts/<slug>/`（见 [urls](urls.md)）。
 - 图片：放 `src/assets/` 下，正文用标准 Markdown 图片语法、相对本文件的路径（`![alt](../../../assets/articles/x.png)`），头部图片字段同样写相对路径。正文不写 HTML `<img>`（Astro 不处理）。
 - 下载文件（PDF 等）：放 `public/files/`，链接写 `/files/<文件名>`（产品头部 attachments 的 url 同样写这个地址）。
 - 产品相关推荐 relatedSlugs：写默认语言的 slug；译文页面按 key 找到对应产品在本语言的版本显示，没有本语言版本就不显示。
 - 头部 images 里的图如果正文里也出现了（同一个源文件），详情页正文上方不再重复显示，但卡片和结构化数据照样用它。
-- 正文里指向本站页面的链接：任何语言都写默认语言的路由（如 `/products/x/`）。非默认语言页面渲染时，目标页有本语言版本就自动换成本语言地址，没有就保留默认语言地址；`/files/…`、外链和锚点不动。
+- 正文里指向本站页面的链接：任何语言都写默认语言的路由（如 `/products/x/`、`/posts/x/`，带尾斜杠）。非默认语言页面渲染时，目标页有本语言版本就自动换成本语言地址，没有就保留默认语言地址；`/files/…`、外链和锚点不动。
 - 社媒分享：可选的 ogTitle、ogDescription、ogImage（`src/assets/` 下图片的相对路径）。ogImage 写 `null` 表示这一页不出分享图；不写这个字段时用全站默认分享图。分享图保持原格式输出，不转 WebP。
 - canonical、hreflang、sitemap、结构化数据由模板按页面清单生成，内容文件里不写。
 
@@ -61,14 +61,37 @@
 
 本地产品和文章用各语言目录中的独立 Markdown 文件表示译文，同一条内容沿用共享 `key`，各版本可填写不同 slug、标题、描述、正文及参数。每个集合内，同一语言的 key 和 slug 分别唯一，重复时构建报错并指出两个文件。集合 ID 使用文件路径，不使用 frontmatter slug，避免语言之间覆盖。没有译文文件就不生成该语言详情页。`catalog.ts` 的页面清单统一驱动非默认语言路由、sitemap、hreflang 和语言切换链接；有对应译文切到该页面，没有则切到目标语言首页。404 只生成默认语言版本。只启用一种语言时保留原来的无前缀路由，不输出 hreflang 或切换器。
 
+## 网址规则（starter 实现）
+
+网址规则本身（规则表、尾斜杠、分页、多语言前缀、slug、显示名与路径、迁移与 301、发布到 RXCMS 的注意事项）见 [urls](urls.md)，与参考站 kingnod-v2 一致。starter 的实现：
+
+- `src/lib/paths.mjs` 是唯一写路径的地方：`productHref`、`productListHref`、`productCategoryHref`、`postHref`、`postListHref`、`postCategoryHref`、`postTagHref`、`listPageHref`，以及固定页常量 `CONTACT_PATH`、`PRIVACY_PATH`、`ABOUT_PATH`、`TERMS_PATH`、`SEARCH_PATH`。`src/data/catalog.ts` 加上语言前缀（`localePath()`），组成页面清单 `pageRoutes`；页面、面包屑、导航、sitemap、hreflang、搜索结果都从这里取地址，不在页面里手拼路径。
+- 路由文件：`src/pages/products/`（`[slug].astro`、`index.astro`、`page/[page].astro`、`categories/[slug]/[...page].astro`）、`src/pages/posts/`（`[slug].astro`、`index.astro`、`page/[page].astro`、`categories/[slug]/[...page].astro`、`tags/[name]/[...page].astro`），非默认语言全部由 `src/pages/[locale]/[...path].astro` 按页面清单生成。`products/index.astro` 和 `posts/index.astro` 分别是产品、文章的列表视图，分类页、标签页、分页复用它们。
+- 分类和标签只为**该语言实际存在**的生成：RXCMS 取 `product_category` / `post_category` 列表里 locale 等于本语言的行（回落来的其他语言分类不算），本地取 `src/content/categories/<语言>/`（产品分类）和 `src/content/post-categories/<语言>/`（文章分类）；标签取该语言文章的 `tags`。分类译文配对：RXCMS 按相同 slug，本地按共享 key。
+- **面包屑**：详情页为「首页 › 栏目 › 分类 › 当前页」，分类只在该语言确实生成了这个分类页时出现并加链接（`productCategoryPath()` / `postCategoryPath()`；被 `config/redirects.mjs` 跳走的分类同样不链）；否则为「首页 › 栏目 › 当前页」。文章标签只在该语言有标签页时加链接（`postTagPath()`）。可见面包屑与 BreadcrumbList 一致。
+- 每页条数：`site.config.mjs` 的 `productsPerPage`、`postsPerPage`。栏目显示名在 `src/i18n/ui.mjs`（`nav.articles`、`articles.title` 等），与路径无关。
+- 守护测试：`tests/paths.test.mjs` 检查路径函数、保留的语言代码和路由文件位置（不允许 `src/pages/articles/`）；`tests/build-fixtures.mjs` 在 RXCMS 与本地 Markdown 两种构建里检查分页、分类、标签、noindex、sitemap、hreflang 和尾斜杠。
+
+本地分类：产品分类放 `src/content/categories/<语言>/<文件>.md`，文章分类放 `src/content/post-categories/<语言>/<文件>.md`；frontmatter 为 `key`、`slug`、`title`、`description`，可选 `seoTitle`、`seoDescription`；正文是分类介绍，只在分类页第 1 页显示。各语言版本共用 key（与产品相同）。产品或文章 frontmatter 加 `category: <同语言分类的 slug>`，文章还可加 `tags: [标签名, …]`；写了不存在的分类构建报错并指出文件。RXCMS 分类介绍取 `data.content`，SEO 取 `data.meta`。
+
+## 站内搜索（可选）
+
+行为与 kingnod-v2 一致（依据：`src/lib/site-search.ts`、`src/lib/client.ts` 的 `search()`、`src/lib/search-unavailable.ts`、`src/pages/search.astro`、`src/pages/[locale]/search.astro`、`src/views/Search.astro`）：
+
+- `/search/?q=…`（及 `/<语言>/search/?q=…`）按请求生成，调用 RXCMS 全文搜索 `GET /api/v1/search?q=&locale=`；`RXCMS_SITE_KEY` 只在服务端/函数环境读取，不进浏览器、不进 HTML。
+- 查询词去首尾空白、最长 200 字符；结果按类型链接：product → `/products/<slug>/`，product_category → `/products/categories/<slug>/`，post → `/posts/<slug>/`，post_category → `/posts/categories/<slug>/`（与 kingnod-v2 相同）。starter 另外只链本次构建在该语言实际生成的页面，避免链到缺译文或已跳转的地址。
+- 搜索后端失败返回 503 + `Retry-After: 300`（暂时故障）；搜索页始终 noindex，不进 sitemap。网络错误和 5xx 重试一次，4xx 不重试。
+- kingnod-v2 是 `output: 'server'` + Vercel 适配器，搜索页直接 `prerender = false`。starter 是 static，部署到 Cloudflare Pages：**不为一个搜索页加 Astro 适配器、不切 server**，而是沿用询盘的做法用 Pages Function——构建期生成 noindex 的搜索页外壳（`src/pages/search/[...rest].astro`，含站点布局、表单和本语言页面清单），`npm run configure:inquiry` 生成 `functions/search/index.js`（每个非默认语言一个 `functions/<语言>/search/index.js`）和 `public/_routes.json`，函数用 `context.env.ASSETS.fetch()` 取外壳，再由共用处理器 `src/lib/search.mjs` 填入结果。开启方式：`site.config.mjs` 设 `search: { provider: 'rxcms' }`，需同时满足 `content.source: 'rxcms'`、`output: 'static'`、`deployTarget: 'cloudflare'`，并在 Cloudflare Pages 的环境变量里配置 `RXCMS_API_BASE`、`RXCMS_SITE_KEY`（content:read）。Vercel 或 server 输出目前没有随包实现，构建直接报错，需要时单独实现按需路由。
+- 开启后页头出现搜索框（普通 GET 表单）；`astro dev`/`astro preview` 不运行 Pages Function，只能看到外壳和提示，真实结果要在 Cloudflare 预览部署或 `wrangler pages dev` 中验收。
+
 ## 路由与内容
 
-- static 下每个动态详情、分类、分页及语言 URL 都要在构建期枚举。`getStaticPaths` 必须覆盖所有已发布条目，不能只取 CMS 第一页。
+- static 下每个动态详情、分类、分页及语言 URL 都要在构建期枚举（starter 由 `src/data/catalog.ts` 的 `pageRoutes` 统一枚举）。`getStaticPaths` 必须覆盖所有已发布条目，不能只取 CMS 第一页。
 - starter 使用构建期内容快照，即便切到 server，其产品/文章详情仍预渲染。需要实时 CMS 时再调整详情页的 prerender、数据访问时机、环境读取与缓存，不让模板的 `getStaticPaths` 掩盖更新需求。
 - 静态站主要内容取数失败应令构建失败，保留上次成功部署；不要把网络错误当成空产品列表发布。
 - SSR 明确不存在才返回 404；临时上游错误返回适当 5xx 并避免缓存错误。重试有上限，非幂等表单提交不盲目重试。
 - CMS 富文本使用合适解析器和 HTML 清理规则，不能直接信任外部 script 或事件属性。普通文本用框架转义。
-- 静态搜索可在生成的公开内容索引上完成；不把 CMS 访问令牌交给浏览器。未实现搜索时不显示不可用入口。
+- 搜索按上文「站内搜索」实现；不把 CMS 访问令牌交给浏览器。未开启搜索时不显示搜索入口。
 - 静态询盘连接已确认的外部接口/表单服务；需要同域处理器时单独设计函数，说明这不再是完全无运行时的部署，不擅自改变全站渲染模式。
 
 Tailwind 的基础样式重置会去掉浏览器默认样式，自写组件时注意补回：

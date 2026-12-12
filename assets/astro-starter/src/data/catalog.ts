@@ -7,6 +7,14 @@ import { validateLocalEntries } from '../lib/content/local.mjs';
 import { i18n } from '../i18n/config.mjs';
 import { localePath } from '../i18n/urls.mjs';
 import redirects from '../../config/redirects.mjs';
+import { PRODUCT_BASE, POST_BASE, DEFAULT_PRODUCTS_PER_PAGE, DEFAULT_POSTS_PER_PAGE, productHref, postHref, postListHref, productListHref,
+  productCategoryHref, postCategoryHref, postTagHref, authorHref, CONTACT_PATH, PRIVACY_PATH, SEARCH_PATH, HOME_PATH,
+  pageCount, categoryArchives, tagArchives } from '../lib/paths.mjs';
+// Product or post category (the two never mix: products/categories/<slug>/ vs posts/categories/<slug>/).
+export interface Category {
+  key?: string; slug: string; title: string; description: string; contentHtml?: string;
+  seoTitle?: string; seoDescription?: string; noindex?: boolean; localEntry?: CollectionEntry<'categories'> | CollectionEntry<'postCategories'>;
+}
 export interface Product {
   key?: string;
   images?: { src: ImageMetadata; alt: string }[];
@@ -24,6 +32,9 @@ export interface Product {
   seoDescription?: string;
   ogTitle?: string; ogDescription?: string; ogImage?: ImageMetadata | null;
   faqs?: { question: string; answer: string }[];
+  // Category slug in this language (RXCMS also carries the name). Archive and breadcrumb link only when this
+  // language generates that category's page (see productCategoryPath).
+  category?: { slug: string; name?: string } | null;
   noindex?: boolean;
 }
 
@@ -35,18 +46,42 @@ export interface Post {
   publishedAt?: string; updatedAt?: string; images?: { src: ImageMetadata; alt: string }[]; localEntry?: CollectionEntry<'articles'>;
   // RXCMS posts: native cover, localized tag names, byline member.
   cover?: RemoteImage | null; tags?: string[]; author?: { id: number; name: string } | null; noindex?: boolean;
+  // Post category slug in this language; archive and breadcrumb link only when this language generates it.
+  category?: { slug: string; name?: string } | null;
 }
-interface Catalog { products: Product[]; posts: Post[]; users?: Author[]; }
+interface Catalog { products: Product[]; posts: Post[]; users?: Author[]; productCategories?: Category[]; postCategories?: Category[]; }
 
 const source = settings.content.source;
 const localProducts = source === 'local' ? await getCollection('products') : [];
 const localArticles = source === 'local' ? await getCollection('articles') : [];
+const localCategories = source === 'local' ? await getCollection('categories') : [];
+const localPostCategories = source === 'local' ? await getCollection('postCategories') : [];
 validateLocalEntries(localProducts);
 validateLocalEntries(localArticles);
+validateLocalEntries(localCategories);
+validateLocalEntries(localPostCategories);
 function localCatalog(locale: string): Catalog {
+  const own = <T extends { id: string }>(entries: T[]) => entries.filter(entry => entry.id.split('/')[0] === locale);
+  const productCategories = own(localCategories).map(entry => ({ ...entry.data, localEntry: entry }));
+  const postCategories = own(localPostCategories).map(entry => ({ ...entry.data, localEntry: entry }));
+  // A category must exist in the same language; a typo would silently drop the archive and breadcrumb.
+  const categoryOf = (entry: { filePath?: string; id: string }, category: string | undefined, list: Category[], folder: string) => {
+    if (category && !list.some(item => item.slug === category)) {
+      throw new Error(`${entry.filePath ?? entry.id}: category "${category}" has no file in src/content/${folder}/${locale}/`);
+    }
+    return category ? { slug: category } : null;
+  };
   return {
-    products: localProducts.filter(entry => entry.id.split('/')[0] === locale).map(entry => ({ ...entry.data, localEntry: entry })),
-    posts: localArticles.filter(entry => entry.id.split('/')[0] === locale).map(entry => ({ ...entry.data, localEntry: entry })),
+    products: own(localProducts).map(entry => {
+      const { category, ...data } = entry.data;
+      return { ...data, category: categoryOf(entry, category, productCategories, 'categories'), localEntry: entry };
+    }),
+    posts: own(localArticles).map(entry => {
+      const { category, ...data } = entry.data;
+      return { ...data, category: categoryOf(entry, category, postCategories, 'post-categories'), localEntry: entry };
+    }),
+    productCategories,
+    postCategories,
   };
 }
 // Explicit server-side reads; never serialize this environment object into page props.
@@ -73,8 +108,10 @@ if (new Set(rxcmsCatalogs.map(([, catalog]) => catalog.locale)).size !== rxcmsCa
 // (e.g. a CMS product that still exists) gets no page, no list entry and no sitemap/hreflang entry.
 const redirected = (path: string) => Object.hasOwn(redirects, decodeURIComponent(path).replace(/\/$/, '').toLowerCase());
 const live = (catalog: Catalog, code: string): Catalog => ({ ...catalog,
-  products: catalog.products.filter(item => !redirected(localePath(`/products/${encodeURIComponent(item.slug)}/`, code))),
-  posts: catalog.posts.filter(item => !redirected(localePath(`/articles/${encodeURIComponent(item.slug)}/`, code))) });
+  products: catalog.products.filter(item => !redirected(localePath(productHref(item.slug), code))),
+  posts: catalog.posts.filter(item => !redirected(localePath(postHref(item.slug), code))),
+  productCategories: (catalog.productCategories ?? []).filter(item => !redirected(localePath(productCategoryHref(item.slug), code))),
+  postCategories: (catalog.postCategories ?? []).filter(item => !redirected(localePath(postCategoryHref(item.slug), code))) });
 const catalogs = new Map<string, Catalog>((source === 'rxcms' ? rxcmsCatalogs
   : i18n.locales.map(locale => [locale.code, source === 'local' ? localCatalog(locale.code) : wordpressCatalog!] as const))
   .map(([code, catalog]) => [code, live(catalog, code)]));
@@ -87,32 +124,105 @@ const catalog = getCatalog();
 export const products: Product[] = catalog.products;
 export const posts: Post[] = catalog.posts;
 
-// Shared by route generation and sitemap: one public catalog inventory.
-export const productPath = (slug: string, locale: string = i18n.defaultLocale) => localePath(`/products/${encodeURIComponent(slug)}/`, locale);
-export const postPath = (slug: string, locale: string = i18n.defaultLocale) => localePath(`/articles/${encodeURIComponent(slug)}/`, locale);
-// Author pages exist only in the default language (as kingnod-v2 /profiles/): one page per member.
-export const authorPath = (id: number) => localePath(`/authors/${id}/`, i18n.defaultLocale);
+// Shared by route generation, links, canonical and sitemap: one public catalog inventory.
+// URL rules live in src/lib/paths.mjs; these helpers only add the language prefix.
+export const homePath = (locale: string = i18n.defaultLocale) => localePath(HOME_PATH, locale);
+export const productPath = (slug: string, locale: string = i18n.defaultLocale) => localePath(productHref(slug), locale);
+export const postPath = (slug: string, locale: string = i18n.defaultLocale) => localePath(postHref(slug), locale);
+export const productListPath = (locale: string = i18n.defaultLocale, page = 1) => localePath(productListHref(page), locale);
+export const postListPath = (locale: string = i18n.defaultLocale, page = 1) => localePath(postListHref(page), locale);
+export const contactPath = (locale: string = i18n.defaultLocale) => localePath(CONTACT_PATH, locale);
+export const privacyPath = (locale: string = i18n.defaultLocale) => localePath(PRIVACY_PATH, locale);
+export const searchEnabled = settings.search?.provider === 'rxcms';
+export const searchPath = (locale: string = i18n.defaultLocale) => localePath(SEARCH_PATH, locale);
+/** RXCMS language for a URL locale (the same mapping the catalog uses). */
+const cmsLocales = new Map<string, string>(rxcmsCatalogs.map(([code, catalog]) => [code, catalog.locale]));
+export const cmsLocale = (code: string) => cmsLocales.get(code) ?? rxcmsLocale(code);
+const perPage = settings.productsPerPage ?? DEFAULT_PRODUCTS_PER_PAGE;
+const postsPerPage = settings.postsPerPage ?? DEFAULT_POSTS_PER_PAGE;
+// Validate site.config.mjs productsPerPage / postsPerPage before any page is built.
+pageCount(0, perPage); pageCount(0, postsPerPage, 'postsPerPage');
+export const productsPerPage: number = perPage;
+// Author pages exist only in the default language: one page per member who signs a post (starter page type;
+// kingnod-v2 has its own /profiles/<id>/, which is not part of the shared URL rules).
+export const authorPath = (id: number) => localePath(authorHref(id), i18n.defaultLocale);
 export const authors: Author[] = catalog.users ?? [];
+export interface ListPage {
+  page: number; pages: number;
+  /** Items of this page: products on product lists, posts on post lists (the other one is empty). */
+  products: Product[]; posts: Post[];
+  /** Set on category archives; absent on the section list. */
+  category?: Category;
+  /** Set on post tag archives. */
+  tag?: string;
+  /** List page n in this language (listPath(1) is the list root). */
+  listPath: (page: number) => string;
+}
+type ListKind = 'products' | 'product-category' | 'posts' | 'post-category' | 'post-tag';
 export interface PageRoute {
   key: string; locale: string; path: string; noindex?: boolean;
-  kind: 'home' | 'products' | 'articles' | 'contact' | 'privacy' | 'product' | 'article' | 'author';
-  product?: Product; post?: Post; author?: Author;
+  kind: 'home' | 'contact' | 'privacy' | 'search' | 'product' | 'post' | 'author' | ListKind;
+  product?: Product; post?: Post; author?: Author; list?: ListPage;
+}
+// List pages: page 1 pairs across languages by key (hreflang, switcher). Page n >= 2 holds a different set of
+// items in each language, so its key is per language: no hreflang, the switcher falls back (kingnod-v2 rule).
+function listRoutes(code: string, kind: ListKind, key: string, items: (Product | Post)[],
+  listPath: (page: number) => string, options: { category?: Category; tag?: string; noindex?: boolean } = {}): PageRoute[] {
+  const size = kind.startsWith('product') ? perPage : postsPerPage;
+  const pages = pageCount(items.length, size);
+  return Array.from({ length: pages }, (_, index) => {
+    const page = index + 1;
+    const shown = items.slice(index * size, page * size);
+    return {
+      key: page === 1 ? key : `${key}:page:${page}:${code}`, kind, locale: code, path: listPath(page), noindex: options.noindex,
+      list: { page, pages, products: kind.startsWith('product') ? shown as Product[] : [], posts: kind.startsWith('post') ? shown as Post[] : [],
+        category: options.category, tag: options.tag, listPath },
+    };
+  });
 }
 // One inventory drives translated routes, alternates, language links and sitemap.
 const allRoutes: PageRoute[] = i18n.locales.flatMap(({ code }): PageRoute[] => {
-  const { products, posts } = getCatalog(code);
+  const { products, posts, productCategories = [], postCategories = [] } = getCatalog(code);
+  // An empty category archive or a CMS-noindexed category stays reachable but out of the index and sitemap.
+  const archiveNoindex = (items: unknown[], category: Category) => items.length === 0 || !!category.noindex;
   return [
-    { key: 'home', kind: 'home', locale: code, path: localePath('/', code) },
-    { key: 'products', kind: 'products', locale: code, path: localePath('/products/', code) },
-    { key: 'articles', kind: 'articles', locale: code, path: localePath('/articles/', code), noindex: posts.length === 0 },
-    { key: 'contact', kind: 'contact', locale: code, path: localePath('/contact/', code) },
-    { key: 'privacy', kind: 'privacy', locale: code, path: localePath('/privacy-policy/', code) },
+    { key: 'home', kind: 'home', locale: code, path: homePath(code) },
+    ...listRoutes(code, 'products', 'products', products, page => productListPath(code, page)),
+    // Archives only for categories this language has; RXCMS pairs translations by slug, local files by key.
+    ...categoryArchives(productCategories, products).flatMap(({ category, items }) => listRoutes(code, 'product-category',
+      `product-category:${category.key ?? category.slug}`, items, page => localePath(productCategoryHref(category.slug, page), code),
+      { category, noindex: archiveNoindex(items, category) })),
+    // An empty post list keeps page 1 (noindex, no nav link) so the section address never 404s.
+    ...listRoutes(code, 'posts', 'posts', posts, page => postListPath(code, page), { noindex: posts.length === 0 }),
+    ...categoryArchives(postCategories, posts).flatMap(({ category, items }) => listRoutes(code, 'post-category',
+      `post-category:${category.key ?? category.slug}`, items, page => localePath(postCategoryHref(category.slug, page), code),
+      { category, noindex: archiveNoindex(items, category) })),
+    // Tag archives: navigation only, always noindex and out of the sitemap (kingnod-v2); never paired across languages.
+    ...tagArchives(posts).flatMap(({ name, posts: items }) => listRoutes(code, 'post-tag', `post-tag:${code}:${name}`, items,
+      page => localePath(postTagHref(name, page), code), { tag: name, noindex: true })),
+    { key: 'contact', kind: 'contact', locale: code, path: contactPath(code) },
+    { key: 'privacy', kind: 'privacy', locale: code, path: privacyPath(code) },
+    // Search shell: always noindex, never in the sitemap; results come from the search function (src/lib/search.mjs).
+    ...(searchEnabled ? [{ key: 'search', kind: 'search', locale: code, path: searchPath(code), noindex: true } as PageRoute] : []),
     ...products.map((product): PageRoute => ({ key: `product:${product.key ?? product.slug}`, kind: 'product', locale: code, path: productPath(product.slug, code), product, noindex: product.noindex })),
-    ...posts.map((post): PageRoute => ({ key: `article:${post.key ?? post.slug}`, kind: 'article', locale: code, path: postPath(post.slug, code), post, noindex: post.noindex })),
+    ...posts.map((post): PageRoute => ({ key: `post:${post.key ?? post.slug}`, kind: 'post', locale: code, path: postPath(post.slug, code), post, noindex: post.noindex })),
     ...(code === i18n.defaultLocale ? authors.map((author): PageRoute => ({ key: `author:${author.id}`, kind: 'author', locale: code, path: authorPath(author.id), author })) : []),
   ];
 });
 export const pageRoutes = allRoutes.filter(page => !redirected(page.path));
+const archivePath = (kind: ListKind, slug: string | undefined, locale: string) => slug ? pageRoutes.find(page => page.kind === kind &&
+  page.locale === locale && page.list?.page === 1 && page.list.category?.slug === slug)?.path : undefined;
+/** Category archive address for a product's breadcrumb, or undefined when this language generates no such page. */
+export const productCategoryPath = (slug: string | undefined, locale: string = i18n.defaultLocale) => archivePath('product-category', slug, locale);
+/** Category archive address for a post's breadcrumb, or undefined when this language generates no such page. */
+export const postCategoryPath = (slug: string | undefined, locale: string = i18n.defaultLocale) => archivePath('post-category', slug, locale);
+/** Tag archive address for a post's tag link, or undefined when this language generates no such page. */
+export const postTagPath = (name: string, locale: string = i18n.defaultLocale) => pageRoutes.find(page => page.kind === 'post-tag' &&
+  page.locale === locale && page.list?.page === 1 && page.list.tag === name)?.path;
+/** Category archives of one language with items, first pages only (for the category menus). */
+export const categoryMenu = (locale: string, kind: 'product-category' | 'post-category' = 'product-category') => pageRoutes.filter(page =>
+  page.locale === locale && page.kind === kind && page.list?.page === 1 && (page.list.products.length > 0 || page.list.posts.length > 0));
+export { PRODUCT_BASE, POST_BASE };
 // Every redirect target that is a page address must be a page this build generates (one hop, never to a 404).
 for (const target of Object.values(redirects as Record<string, string>)) {
   if (!pageRoutes.some(page => decodeURIComponent(page.path) === target)) {

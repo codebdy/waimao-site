@@ -17,8 +17,8 @@ const pages = [
   { key: 'product:pump', locale: 'en', path: '/products/pump/' },
   { key: 'product:pump', locale: 'de', path: '/de/products/pumpe/' },
   { key: 'product:valve', locale: 'en', path: '/products/valve/' },
-  { key: 'articles', locale: 'en', path: '/articles/', noindex: true },
-  { key: 'articles', locale: 'de', path: '/de/articles/', noindex: true },
+  { key: 'posts', locale: 'en', path: '/posts/', noindex: true },
+  { key: 'posts', locale: 'de', path: '/de/posts/', noindex: true },
 ];
 
 test('language compatibility, explicit locale metadata and default URL prefixes', () => {

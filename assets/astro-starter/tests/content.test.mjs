@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createRXCMSClient, mapRXEntry, mapRXUser, loadRXCatalog, stableMedia } from '../src/lib/content/rxcms.mjs';
+import { createRXCMSClient, mapRXEntry, mapRXUser, mapRXCategory, loadRXCatalog, stableMedia } from '../src/lib/content/rxcms.mjs';
 import { createWordPressClient, mapWordPressPost } from '../src/lib/content/wordpress.mjs';
 import { ContentError, uniqueSlugs } from '../src/lib/content/http.mjs';
 
@@ -189,4 +189,35 @@ test('a malformed video URL is dropped instead of breaking the build', async () 
   const { markdownHTML } = await import('../src/lib/content/richtext.mjs');
   const html = markdownHTML('<video src="https://" poster="https://"></video>');
   assert.ok(html.includes('<video') && !html.includes('src=') && !html.includes('data-hls'));
+});
+
+test('RXCMS product categories: only this language\'s own rows become archives', async () => {
+  const fetcher = async url => {
+    if (url.pathname.endsWith('/config')) return Response.json(fixture.config);
+    // The German category request also returns English rows (fallback); they must not become German archives.
+    if (url.pathname.endsWith('/product_category')) return page([...fixture.productCategories,
+      { id: 303, type: 'product_category', slug: 'pumpen', locale: 'de', data: { name: 'Pumpen' } }], 3, 1, 100);
+    return page([], 0, 1, 100);
+  };
+  const de = await loadRXCatalog(env, 'de', fetcher);
+  assert.deepEqual(de.productCategories.map(c => c.slug), ['pumpen']);
+  const en = await loadRXCatalog(env, 'en', fetcher);
+  assert.deepEqual(en.productCategories.map(c => c.slug), ['pumps', 'valves']);
+  const pumps = mapRXCategory(fixture.productCategories[0]);
+  assert.equal(pumps.title, 'Pumps'); assert.equal(pumps.seoTitle, 'Sample pumps'); assert.ok(pumps.contentHtml.includes('<h2'));
+  assert.equal(mapRXEntry(fixture.products[0]).category.slug, 'pumps');
+});
+
+test('RXCMS post categories: own-language rows only; posts keep their category slug', async () => {
+  const fetcher = async url => {
+    if (url.pathname.endsWith('/config')) return Response.json(fixture.config);
+    // Category lists are not filtered by language here, like a fallback response.
+    if (url.pathname.endsWith('/post_category')) return page(fixture.postCategories, fixture.postCategories.length, 1, 100);
+    return page([], 0, 1, 100);
+  };
+  assert.deepEqual((await loadRXCatalog(env, 'de', fetcher)).postCategories.map(c => [c.slug, c.title]), [['news', 'Neuigkeiten']]);
+  assert.deepEqual((await loadRXCatalog(env, 'en', fetcher)).postCategories.map(c => c.slug), ['news', 'guides']);
+  assert.equal(mapRXCategory(fixture.postCategories[0]).contentHtml.includes('Synthetic post category introduction'), true);
+  assert.deepEqual(mapRXEntry(fixture.posts[0]).category, { slug: 'news', name: 'News' });
+  assert.deepEqual(mapRXEntry(fixture.posts[0]).tags, ['Packaging', 'Pool care']);
 });

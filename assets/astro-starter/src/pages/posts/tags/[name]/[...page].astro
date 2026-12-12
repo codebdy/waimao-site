@@ -1,0 +1,17 @@
+---
+// /posts/tags/<tag name>/ and /posts/tags/<tag name>/page/<n>/ (n >= 2) in the default language: one archive per
+// routable tag name used by this language's posts (src/lib/paths.mjs tagArchives). Always noindex, not in the sitemap.
+import Posts from '../../index.astro';
+import { pageRoutes, type PageRoute } from '../../../../data/catalog';
+import { i18n } from '../../../../i18n/config.mjs';
+export const prerender = true;
+export function getStaticPaths() {
+  return pageRoutes.filter(page => page.kind === 'post-tag' && page.locale === i18n.defaultLocale).map(route => ({
+    params: { name: route.list!.tag!, page: route.list!.page === 1 ? undefined : `page/${route.list!.page}` },
+    props: { route },
+  }));
+}
+interface Props { route: PageRoute; }
+const { route } = Astro.props;
+---
+<Posts locale={route.locale} route={route} />

@@ -3,9 +3,9 @@ import settings from '../../site.config.mjs';
 import { canonicalUrl, serializeJsonLd, hreflangLinks } from '../lib/seo.mjs';
 import Container from '../components/Container.astro';
 import CookieConsent from '../components/CookieConsent.astro';
-import { getCatalog, pageRoutes } from '../data/catalog';
+import { getCatalog, pageRoutes, homePath, productListPath, postListPath, contactPath, privacyPath, searchEnabled, searchPath } from '../data/catalog';
 import { i18n } from '../i18n/config.mjs';
-import { localePath, languageLinks } from '../i18n/urls.mjs';
+import { languageLinks } from '../i18n/urls.mjs';
 import { useUi } from '../i18n/ui.mjs';
 import '../styles/global.css';
 interface Props {
@@ -65,10 +65,14 @@ const graph = [
   <body>
     <a class="skip-link" href="#main">{t.nav.skip}</a>
     <Container class="flex flex-wrap items-center justify-between gap-5 py-5">
-      <a href={localePath('/', locale)} class="text-lg font-semibold">{settings.name}</a>
+      <a href={homePath(locale)} class="text-lg font-semibold">{settings.name}</a>
       <nav aria-label={t.nav.label} class="flex flex-wrap gap-5">
-        <a href={localePath('/products/', locale)}>{t.nav.products}</a>{posts.length > 0 && <a href={localePath('/articles/', locale)}>{t.nav.articles}</a>}<a href={localePath('/contact/', locale)}>{t.nav.contact}</a>
+        <a href={productListPath(locale)}>{t.nav.products}</a>{posts.length > 0 && <a href={postListPath(locale)}>{t.nav.articles}</a>}<a href={contactPath(locale)}>{t.nav.contact}</a>
       </nav>
+      {searchEnabled && <form role="search" action={searchPath(locale)} method="get" class="flex gap-2">
+        <input name="q" type="search" maxlength="200" required aria-label={t.search.label} placeholder={t.search.placeholder} class="min-w-0 rounded border px-3 py-1" />
+        <button type="submit">{t.search.button}</button>
+      </form>}
       {switches.length > 1 && <nav aria-label={t.nav.languages} data-language-switcher class="flex flex-wrap gap-3">
         {switches.map(item => <a href={item.href} lang={item.htmlLang} dir={item.dir} aria-current={item.code === locale ? 'page' : undefined}>{item.name}</a>)}
       </nav>}
@@ -78,7 +82,7 @@ const graph = [
       <Container>
         <p>{settings.name}</p>
         <div class="mt-4 flex flex-wrap gap-5">
-          <a class="underline" href={localePath('/privacy-policy/', locale)}>{t.privacy.title}</a>
+          <a class="underline" href={privacyPath(locale)}>{t.privacy.title}</a>
           {settings.cookieConsent.enabled && <button type="button" class="cursor-pointer underline" data-cookie-preferences>{t.cookie.settings}</button>}
         </div>
       </Container>

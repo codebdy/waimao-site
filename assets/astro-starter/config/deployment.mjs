@@ -21,6 +21,12 @@ export function resolveDeployment(settings = {}, env = process.env) {
     throw new Error('The bundled inquiry functions require static plus vercel/cloudflare. For server, implement a native runtime route explicitly.');
   }
   if (provider === 'rxcms' && !settings.inquiry.turnstileSiteKey) throw new Error('Configure the public Turnstile site key before enabling inquiries.');
+  const search = settings.search?.provider ?? 'none';
+  if (!['none', 'rxcms'].includes(search)) throw new Error('search.provider must be none or rxcms.');
+  // The bundled on-demand search is a Cloudflare Pages Function in front of a prerendered shell (src/lib/search.mjs).
+  if (search === 'rxcms' && (settings.content?.source !== 'rxcms' || output !== 'static' || target !== 'cloudflare')) {
+    throw new Error('The bundled search needs content.source rxcms, static output and deployTarget cloudflare. For Vercel or server output, implement an on-demand route explicitly.');
+  }
   return { output, target };
 }
 
