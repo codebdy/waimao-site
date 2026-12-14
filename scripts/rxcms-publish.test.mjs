@@ -13,8 +13,8 @@ const WEBP = Buffer.from('RIFF0000WEBPVP8 fake-image-bytes');
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('second-image')]);
 const PDFBYTES = Buffer.from('%PDF-1.7 fake datasheet');
 
-function fakeRxcms({ conditionalSet = true, corrupt = false, failGallery = false, signedPublic = false } = {}) {
-  const db = { posts: [], products: [], media: [], productMedia: [], productAttachment: [], faqs: [], nextId: 1000, calls: [], writes: 0, uploads: 0, deploys: 0,
+function fakeRxcms({ conditionalSet = true, corrupt = false, failGallery = false, signedPublic = false, cfImages = false } = {}) {
+  const db = { failGallery, categoryOps: [], posts: [], products: [], media: [], productMedia: [], productAttachment: [], faqs: [], nextId: 1000, calls: [], writes: 0, uploads: 0, deploys: 0,
     tags: [
       { id: 59, locale: 'en', data: { name: 'Packaging & Labels', sourceTagId: 0 } },
       { id: 61, locale: 'es', data: { name: 'Envases y etiquetas', sourceTagId: 59 } },
@@ -22,6 +22,8 @@ function fakeRxcms({ conditionalSet = true, corrupt = false, failGallery = false
   const site = { websiteId: 7, langs: { en: 1, es: 2 } };
   const users = [{ id: 12, locale: 'en', data: { name: 'Ana Li' } }];
   const categories = { post: [{ id: 5, slug: 'guides', langId: 1 }, { id: 6, slug: 'guides', langId: 2 }], product: [{ id: 9, slug: 'pumps', langId: 1 }] };
+  const catShape = c => ({ ...c, websiteId: site.websiteId, metaId: c.meta?.id ?? null,
+    media: c.mediaId ? { id: String(c.mediaId), file: { url: db.media.find(m => m.id === c.mediaId)?.file.url } } : null });
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   const page = items => ({ total: items.length, items });
   const match = (row, where) => Object.entries(where).every(([k, v]) => String(row[k]) === String(v._eq));
@@ -31,9 +33,11 @@ function fakeRxcms({ conditionalSet = true, corrupt = false, failGallery = false
       cover: { id: String(row.coverId), file: { url: db.media.find(m => m.id === row.coverId)?.file.url } } }
       : { medias: db.productMedia.filter(r => r.productId === Number(row.id)), attachments: db.productAttachment.filter(r => r.productId === Number(row.id)),
         faqs: db.faqs.filter(q => q.productId === Number(row.id)) }) });
-  const addMedia = (name, bytes, status = 'confirmed') => {
+  const addMedia = (name, bytes, status = 'confirmed', storageType = 'r2') => {
     const id = db.nextId++;
-    db.media.push({ id, name, uploadStatus: status, websiteId: site.websiteId, bytes, file: { url: `https://media.test/${id}/${name}` } });
+    // Cloudflare Images serves a re-encoded variant, never the uploaded bytes; size is what the server counted at upload.
+    const served = storageType === 'cloudflare_images' ? Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xdb]), Buffer.from(`variant-${id}`)]) : null;
+    db.media.push({ id, name, uploadStatus: status, websiteId: site.websiteId, storageType, size: bytes.length, bytes, served, file: { url: `https://media.test/${id}/${name}` } });
     return id;
   };
   const fetcher = async (url, init = {}) => {
@@ -41,13 +45,14 @@ function fakeRxcms({ conditionalSet = true, corrupt = false, failGallery = false
     db.calls.push(`${init.method || 'GET'} ${u.host}${u.pathname}`);
     if (u.hostname === 'media.test') {
       const m = db.media.find(x => x.file.url === url);
-      return m ? new Response(corrupt ? Buffer.from('changed') : m.bytes) : new Response('', { status: 404 });
+      return m ? new Response(corrupt ? Buffer.from('changed') : m.served || m.bytes) : new Response('', { status: 404 });
     }
     if (u.hostname === 'stream.test') return new Response('#EXTM3U');
     if (u.hostname === 'hooks.example.test') { db.deploys++; return new Response('{}'); }
     if (u.hostname === 'r2.test') { // presigned PUT: no bearer token may reach the storage host
       assert.equal(init.method, 'PUT'); assert.equal(init.headers.Authorization, undefined);
-      db.media.find(m => m.id === Number(u.pathname.split('/')[1])).bytes = Buffer.from(init.body);
+      const stored = db.media.find(m => m.id === Number(u.pathname.split('/')[1]));
+      stored.bytes = Buffer.from(init.body); stored.size = stored.bytes.length;
       return new Response('', { status: 200 });
     }
     assert.equal(init.headers.Authorization, `Bearer ${TOKEN}`);
@@ -59,6 +64,12 @@ function fakeRxcms({ conditionalSet = true, corrupt = false, failGallery = false
     const locale = u.searchParams.get('locale');
     if (u.pathname === '/api/v1/content/tag') return json({ ...page(db.tags.filter(t => t.locale === locale)), page: 1, pageSize: 100 });
     if (u.pathname === '/api/v1/content/user') return json({ ...page(users), page: 1, pageSize: 100 });
+    const catDetail = u.pathname.match(/^\/api\/v1\/content\/(post|product)_category\/(.+)$/);
+    if (catDetail) {
+      const row = categories[catDetail[1]].find(c => c.slug === decodeURIComponent(catDetail[2]) && langOf(c.langId) === locale);
+      if (!row) return json({ error: 'not found' }, 404);
+      return json({ id: row.id, type: `${catDetail[1]}_category`, slug: row.slug, locale, data: { name: row.name, media: catShape(row).media } });
+    }
     const detail = u.pathname.match(/^\/api\/v1\/content\/(post|product)\/(.+)$/);
     if (detail) {
       const rows = detail[1] === 'post' ? db.posts : db.products;
@@ -73,7 +84,7 @@ function fakeRxcms({ conditionalSet = true, corrupt = false, failGallery = false
     }
     if (u.pathname === '/api/media/image-upload') {
       db.uploads++;
-      const id = addMedia(init.body.get('name'), Buffer.from(await init.body.get('file').arrayBuffer()));
+      const id = addMedia(init.body.get('name'), Buffer.from(await init.body.get('file').arrayBuffer()), 'confirmed', cfImages ? 'cloudflare_images' : 'r2');
       return json({ id });
     }
     if (u.pathname === '/api/media/upload-credentials') {
@@ -92,9 +103,36 @@ function fakeRxcms({ conditionalSet = true, corrupt = false, failGallery = false
     const rowsOf = kind => (kind === 'post' ? db.posts : db.products);
     if (op === 'mediaList') return json({ data: { mediaList: page(db.media.filter(m => match(m, v.where))) } });
     if (op === 'oneMedia') return json({ data: { oneMedia: db.media.find(m => match(m, v.where)) || null } });
-    if (op === 'postCategoryList' || op === 'productCategoryList') {
-      const kind = op.startsWith('post') ? 'post' : 'product';
-      return json({ data: { [op]: page(categories[kind].map(c => ({ ...c, websiteId: site.websiteId })).filter(c => match(c, v.where))) } });
+    if (op === 'postCategoryList' || op === 'productCategoryList' || op === 'onePostCategory' || op === 'oneProductCategory') {
+      const kind = /^(post|onePost)/.test(op) ? 'post' : 'product';
+      const rows = categories[kind].map(catShape).filter(c => match(c, v.where));
+      return json({ data: { [op]: op.startsWith('one') ? rows[0] || null : page(rows) } });
+    }
+    if (/^(upsertOne|set)(Post|Product)Category$/.test(op)) {
+      db.writes++;
+      db.categoryOps.push(op);
+      const rows = categories[op.includes('Post') ? 'post' : 'product'];
+      if (op.startsWith('set')) {
+        const row = rows.find(r => match(r, v.where));
+        if (!row) return json({ data: { [op]: { affectedRows: 0 } } });
+        Object.assign(row, v.set, { updatedAt: `u${db.nextId++}` });
+        return json({ data: { [op]: { affectedRows: 1 } } });
+      }
+      const o = v.object;
+      if (o.id) {
+        const row = rows.find(r => String(r.id) === o.id);
+        row.meta = { ...row.meta, ...o.meta.sync, id: row.meta?.id ?? String(db.nextId++) };
+        row.updatedAt = `u${db.nextId++}`;
+        return json({ data: { [op]: { id: String(row.id), metaId: row.meta.id } } });
+      }
+      // Like the real server: an input field the type does not have is rejected (422 "unknown field").
+      const allowed = ['name', 'slug', 'description', 'content', 'seqValue', 'parentId', 'mediaId', 'websiteId', 'langId', 'meta'];
+      const unknown = Object.keys(o).find(key => !allowed.includes(key));
+      if (unknown) return json({ errors: [{ message: 'unknown field', path: ['variable', 'object', unknown] }], data: null }, 422);
+      const { meta, ...rest } = o;
+      const row = { ...rest, id: db.nextId++, updatedAt: 'u0', meta: { id: String(db.nextId++), ...meta.sync } };
+      rows.push(row);
+      return json({ data: { [op]: { id: String(row.id) } } });
     }
     if (op === 'postList' || op === 'productList') {
       const kind = op === 'postList' ? 'post' : 'product';
@@ -112,7 +150,7 @@ function fakeRxcms({ conditionalSet = true, corrupt = false, failGallery = false
       return json({ data: { upsertOneTag: { id: String(id) } } });
     }
     if (op === 'upsertOneProductMedia') {
-      if (failGallery && db.productMedia.length) return json({ errors: [{ message: 'boom' }] });
+      if (db.failGallery && db.productMedia.length) return json({ errors: [{ message: 'boom' }] });
       db.productMedia.push({ id: db.nextId++, ...v.object }); return json({ data: { [op]: { id: '1' } } });
     }
     if (op === 'upsertOneProductAttachment') { db.productAttachment.push({ id: db.nextId++, ...v.object }); return json({ data: { [op]: { id: '1' } } }); }
@@ -347,4 +385,126 @@ test('a PDF only delivered through an expiring signed URL fails readback and ski
   assert.equal(result.ok, false);
   assert.ok(result.problems.some(p => p.includes('签名地址')));
   assert.equal(db.deploys, 0);
+});
+
+const productCategory = (over = {}) => ({ kind: 'product-category', locale: 'en', slug: 'valves', name: 'Valves', description: 'Ball and gate valves.',
+  content: 'Choose by pressure rating.', image: { src: './images/cover.webp' }, order: 2,
+  seo: { title: 'Valves | Example', description: 'Industrial valves.' }, ...over });
+
+test('product category: created through GraphQL with image, order, parent and SEO, read back, then updated in place', async () => {
+  const dir = siteDir(), { fetcher, db } = fakeRxcms();
+  const checked = await main(['check', '--site', dir, '--file', write(dir, 'cat.json', productCategory())], fetcher);
+  assert.equal(checked.action, '新建');
+  assert.equal(db.writes, 0);
+  const result = await main(['publish', '--site', dir, '--file', write(dir, 'cat.json', productCategory({ parent: 'pumps' }))], fetcher);
+  assert.equal(result.ok, true, result.problems.join('; '));
+  assert.deepEqual(db.categoryOps, ['upsertOneProductCategory']);
+  assert.equal(result.status, null);
+  for (const label of ['名称', '上级分类', '排序', '分类图片', 'SEO 标题', '公开接口']) assert.ok(result.checked.includes(label), label);
+
+  // Update keeps the parent, changes text, and reuses the uploaded image.
+  const uploads = db.uploads;
+  const updated = await main(['publish', '--site', dir, '--file', write(dir, 'cat2.json', productCategory({ parent: 'pumps', description: 'Updated.' })), '--update'], fetcher);
+  assert.equal(updated.ok, true, updated.problems.join('; '));
+  assert.equal(db.uploads, uploads);
+  assert.deepEqual(db.categoryOps, ['upsertOneProductCategory', 'setProductCategory', 'upsertOneProductCategory']);
+  await assert.rejects(main(['publish', '--site', dir, '--file', write(dir, 'cat3.json', productCategory()), '--update'], fetcher), /上级分类/);
+  await assert.rejects(main(['publish', '--site', dir, '--file', write(dir, 'cat4.json', productCategory())], fetcher), /--update/);
+
+  // Products can now use the new category.
+  const prod = await main(['publish', '--site', dir, '--file', write(dir, 'prod.json', product({ category: 'valves' }))], fetcher);
+  assert.equal(prod.ok, true, prod.problems.join('; '));
+});
+
+test('category gates: wrong fields, drafts and unknown parents stop before writing', async () => {
+  const dir = siteDir(), { fetcher, db } = fakeRxcms();
+  await assert.rejects(main(['check', '--site', dir, '--file', write(dir, 'c.json', productCategory({ title: 'x', images: [] }))], fetcher), /title 不用于分类[\s\S]*images 不用于分类/);
+  await assert.rejects(main(['check', '--site', dir, '--file', write(dir, 'c.json', productCategory({ name: '' }))], fetcher), /name（分类名称）必填/);
+  await assert.rejects(main(['publish', '--site', dir, '--file', write(dir, 'c.json', productCategory()), '--draft'], fetcher), /分类没有草稿状态/);
+  await assert.rejects(main(['check', '--site', dir, '--file', write(dir, 'c.json', productCategory({ parent: 'missing' }))], fetcher), /找到 0 个 slug=missing/);
+  const post = await main(['publish', '--site', dir, '--file', write(dir, 'pc.json', { kind: 'post-category', locale: 'es', slug: 'noticias', name: 'Noticias',
+    description: 'Novedades.', seo: { title: 'Noticias', description: 'Novedades de la empresa.' } })], fetcher);
+  assert.equal(post.ok, true, post.problems.join('; '));
+  assert.equal(db.writes, 1); // one create carries the SEO; no image, no parent
+});
+
+test('batch: one folder publishes categories first (parents before children), then products, and deploys once', async () => {
+  const dir = siteDir({ hook: true }), { fetcher, db } = fakeRxcms();
+  const folder = join(dir, 'content', 'batch');
+  mkdirSync(join(folder, 'categories'), { recursive: true });
+  const put = (name, item) => writeFileSync(join(folder, name), JSON.stringify(item));
+  put('01-product.json', { ...product({ category: 'gate-valves', attachments: undefined }), images: [{ src: '../images/cover.webp', alt: 'Pump front' }] });
+  put('categories/b-child.json', productCategory({ slug: 'gate-valves', name: 'Gate valves', parent: 'valves', image: undefined }));
+  put('categories/c-parent.json', productCategory({ image: { src: '../../images/cover.webp' } }));
+
+  const checked = await main(['check', '--site', dir, '--dir', folder], fetcher);
+  assert.deepEqual(checked.items.map(i => [i.slug, i.action]), [['valves', '新建'], ['gate-valves', '新建'], ['sample-pump', '新建']]);
+  assert.deepEqual(checked.items.map(i => i.file), ['categories/c-parent.json', 'categories/b-child.json', '01-product.json']);
+  assert.equal(db.writes, 0);
+
+  const result = await main(['publish', '--site', dir, '--dir', folder], fetcher);
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.deepEqual(result.items.map(i => i.slug), ['valves', 'gate-valves', 'sample-pump']);
+  assert.equal(db.deploys, 1);
+
+  // Rerun without --update stops at the first existing item; with --update, items that already match are not written again.
+  await assert.rejects(main(['publish', '--site', dir, '--dir', folder], fetcher), /整批在 categories\/c-parent.json 停下[\s\S]*已完成：无[\s\S]*--update/);
+  const before = db.writes;
+  const again = await main(['publish', '--site', dir, '--dir', folder, '--update'], fetcher);
+  assert.equal(again.ok, true, JSON.stringify(again));
+  assert.equal(db.writes, before, 'an unchanged rerun writes nothing');
+  assert.ok(again.items.every(i => i.log.includes('后台已与输入一致，未写入')));
+
+  // A bad file stops the whole batch offline.
+  put('02-bad.json', { kind: 'product', locale: 'en' });
+  const writes = db.writes;
+  await assert.rejects(main(['publish', '--site', dir, '--dir', folder, '--update'], fetcher), /1 个文件没通过离线检查/);
+  assert.equal(db.writes, writes);
+});
+
+test('Cloudflare Images: re-encoded delivery is checked by upload record and image format, and reruns reuse the upload', async () => {
+  const dir = siteDir(), { fetcher, db } = fakeRxcms({ cfImages: true });
+  const cat = await main(['publish', '--site', dir, '--file', write(dir, 'cat.json', productCategory())], fetcher);
+  assert.equal(cat.ok, true, cat.problems.join('; '));
+  assert.ok(cat.checked.includes('分类图片'));
+  const prod = await main(['publish', '--site', dir, '--file', write(dir, 'p.json', product({ category: 'valves' }))], fetcher);
+  assert.equal(prod.ok, true, prod.problems.join('; '));
+  const uploads = db.uploads;
+  const again = await main(['publish', '--site', dir, '--file', write(dir, 'p.json', product({ category: 'valves' })), '--update'], fetcher);
+  assert.equal(again.ok, true, again.problems.join('; '));
+  assert.equal(db.uploads, uploads, 'identical files are reused, not uploaded again');
+
+  // This machine cannot reach the image CDN: the record check still passes, delivery is reported as unverified.
+  const onCdn = url => db.media.find(m => m.file.url === url)?.storageType === 'cloudflare_images';
+  const offline = async (url, init) => (onCdn(url) ? Promise.reject(new TypeError('fetch failed')) : fetcher(url, init));
+  const cut = await main(['publish', '--site', dir, '--file', write(dir, 'p.json', product({ category: 'valves' })), '--update'], offline);
+  assert.equal(cut.ok, true, cut.problems.join('; '));
+  assert.match(cut.unverified.join(' '), /本机连不上图片 CDN/);
+  assert.ok(cut.checked.includes('产品图 ./images/cover.webp（媒体记录）'));
+  // An HTTP error from the CDN is a real failure, not "unverified".
+  const gone = async (url, init) => (onCdn(url) ? new Response('', { status: 404 }) : fetcher(url, init));
+  const missing = await main(['publish', '--site', dir, '--file', write(dir, 'p.json', product({ category: 'valves' })), '--update'], gone);
+  assert.equal(missing.ok, false);
+
+  // A record whose size differs from the local file is not accepted as the same image.
+  db.media.find(m => m.name.startsWith('cover-')).size += 1;
+  const bad = await main(['readback', '--site', dir, '--kind', 'product-category', '--locale', 'en', '--slug', 'valves'], fetcher);
+  assert.equal(bad.found, true);
+  const broken = await main(['publish', '--site', dir, '--file', write(dir, 'cat.json', productCategory()), '--update'], fetcher);
+  assert.equal(broken.ok, true, 'a changed record means a fresh upload, then a clean readback');
+  assert.ok(db.uploads > uploads);
+});
+
+test('a gallery cut short by a failed write is completed on --update; a changed existing row still stops', async () => {
+  const dir = siteDir(), { fetcher, db } = fakeRxcms({ failGallery: true });
+  const first = await main(['publish', '--site', dir, '--file', write(dir, 'p.json', product())], fetcher);
+  assert.equal(first.ok, false);
+  assert.equal(db.productMedia.length, 1);
+  db.failGallery = false;
+  const resumed = await main(['publish', '--site', dir, '--file', write(dir, 'p.json', product()), '--update'], fetcher);
+  assert.equal(resumed.ok, true, resumed.problems.join('; '));
+  assert.deepEqual(db.productMedia.map(r => [r.seqValue, r.altText]), [[1, 'Pump front'], [2, 'Pump side']]);
+  const writes = db.writes;
+  await assert.rejects(main(['publish', '--site', dir, '--file', write(dir, 'p.json', product({ images: [{ src: './images/inline.jpg', alt: 'Pump side' }, { src: './images/cover.webp', alt: 'Pump front' }] })), '--update'], fetcher), /后台没有任何改动/);
+  assert.equal(db.writes, writes);
 });

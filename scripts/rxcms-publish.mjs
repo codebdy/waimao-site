@@ -1,15 +1,18 @@
 #!/usr/bin/env node
-// waimao-site RXCMS publisher: writes one article (post) or product to the site's RXCMS and reads it back.
+// waimao-site RXCMS publisher: writes one article (post), product, or product/post category to the site's RXCMS through
+// the GraphQL API and reads it back.
 // Built-in Node modules only. Credentials come only from <site>/.env (RXCMS_API_BASE, RXCMS_SITE_KEY,
 // optional DEPLOY_HOOK_URL); they are never printed or written anywhere. Input format: references/rxcms-publish.md.
 //
 //   node rxcms-publish.mjs check    --site <site dir> --file <item.json> [--update]
 //   node rxcms-publish.mjs publish  --site <site dir> --file <item.json> [--draft] [--update] [--no-deploy]
-//   node rxcms-publish.mjs readback --site <site dir> --kind post|product --locale <abbr> --slug <slug>
+//   node rxcms-publish.mjs readback --site <site dir> --kind post|product|product-category|post-category --locale <abbr> --slug <slug>
 //   node rxcms-publish.mjs deploy   --site <site dir>
+//   check/publish also take --dir <folder> instead of --file: every *.json in it (subfolders too), categories first
+//   (parents before children), then products and posts; stops at the first failure and deploys once at the end.
 import { createHash } from 'node:crypto';
-import { readFileSync, existsSync, statSync } from 'node:fs';
-import { resolve, dirname, basename, extname, isAbsolute } from 'node:path';
+import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { resolve, dirname, basename, extname, isAbsolute, join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const UA = 'waimao-site-publish/1.0'; // Fixed UA: default fetch/urllib signatures get blocked by Cloudflare (error 1010).
@@ -23,16 +26,25 @@ const MAGIC = { // content sniffing: the extension alone is not trusted
 const DEFAULT_IMAGE_LIMIT = 1 << 20; // rxcms-server MaxImageUploadBytes; /api/v1/config limits.maxImageUploadBytes wins.
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const META = 'metaId meta { id seoTitle seoDescription seoRobots }';
+const CATEGORY_FIELDS = `id createdAt updatedAt slug name description content seqValue parentId mediaId websiteId langId ${META} ` +
+  'media { id file { url original } }';
+// category/categoryType: where this kind's `category` (or a category's `parent`) slug is looked up.
+// publicType: the public Content API type the website reads.
 const KINDS = {
-  post: { type: 'Post', list: 'postList', category: 'postCategoryList', fields:
+  post: { type: 'Post', list: 'postList', category: 'postCategoryList', categoryType: 'PostCategory', publicType: 'post', fields:
     'id createdAt updatedAt slug title description content schemaJson status publishedAt isDeleted categoryId authorId coverId ' +
     `websiteId langId ${META} tags { id } cover { id file { url original } }` },
-  product: { type: 'Product', list: 'productList', category: 'productCategoryList', fields:
+  product: { type: 'Product', list: 'productList', category: 'productCategoryList', categoryType: 'ProductCategory', publicType: 'product', fields:
     'id createdAt updatedAt slug title shortTitle description content content2 content3 features relatedSlugs schemaJson status ' +
     `published publishedAt isDeleted categoryId websiteId langId ${META} medias { id seqValue altText mediaId } ` +
     'attachments { id seqValue altText mediaId } faqs { id updatedAt question answer seqValue }' },
+  'product-category': { type: 'ProductCategory', list: 'productCategoryList', category: 'productCategoryList', categoryType: 'ProductCategory',
+    publicType: 'product_category', fields: CATEGORY_FIELDS },
+  'post-category': { type: 'PostCategory', list: 'postCategoryList', category: 'postCategoryList', categoryType: 'PostCategory',
+    publicType: 'post_category', fields: CATEGORY_FIELDS },
 };
-const MEDIA_FIELDS = 'id name uploadStatus websiteId file { url original }';
+const isCategory = kind => kind === 'product-category' || kind === 'post-category';
+const MEDIA_FIELDS = 'id name uploadStatus websiteId storageType size file { url original }';
 
 export class Stop extends Error {}
 const fail = message => { throw new Stop(message); };
@@ -87,19 +99,23 @@ export class Client {
 
   async #send(path, init, read) {
     const headers = { Authorization: `Bearer ${this.token}`, Accept: 'application/json', 'User-Agent': UA, ...init.headers };
-    // Reads retry briefly on network/429/5xx; writes are sent exactly once.
+    // Reads retry briefly on network errors, cut-off bodies and 429/5xx; writes are sent exactly once.
     for (let attempt = 0; ; attempt++) {
       let response;
       try {
         // redirect:'error' keeps the bearer token from being forwarded to another host.
-        response = await this.fetch(this.base + path, { ...init, headers, redirect: 'error', signal: AbortSignal.timeout(60000) });
+        // 120s like workspace-seo's RXCMS adapter: the GraphQL API sometimes takes over a minute.
+        response = await this.fetch(this.base + path, { ...init, headers, redirect: 'error', signal: AbortSignal.timeout(120000) });
       } catch (error) {
         if (read && attempt < 2) continue;
         throw new Stop(this.redact(`${path} 请求失败：${error?.name || 'Error'} ${error?.message || ''}`));
       }
       if (read && attempt < 2 && (response.status === 429 || response.status >= 500)) continue;
       let body;
-      try { body = await response.text(); } catch (error) { fail(this.redact(`${path} 响应读取中断：${error?.name || 'Error'}`)); }
+      try { body = await response.text(); } catch (error) {
+        if (read && attempt < 2) continue;
+        fail(this.redact(`${path} 响应读取中断：${error?.name || 'Error'}`));
+      }
       if (response.status === 402) fail(`${path} 返回 402（站点暂停或订阅失效）：先在后台恢复站点，不是“没有内容”`);
       if (!response.ok) fail(this.redact(`HTTP ${response.status} ${path}: ${body}`).slice(0, 800));
       try { return JSON.parse(body); } catch { fail(`${path} 返回的不是 JSON`); }
@@ -127,16 +143,19 @@ export class Client {
     catch (error) { fail(`直传请求失败：${error?.name || 'Error'}`); }
     if (!response.ok) fail(`直传返回 HTTP ${response.status}`);
   }
-  async mediaBytes(url) { // anonymous, no token
+  async mediaBytes(url) { // anonymous, no token; read-only, so network errors and 5xx retry with growing pauses
+    const pauses = [2000, 5000, 10000, 20000];
     for (let attempt = 0; ; attempt++) {
+      let response;
       try {
-        const response = await this.fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(60000) });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return Buffer.from(await response.arrayBuffer());
-      } catch (error) {
-        if (attempt < 2) continue;
-        throw new Stop(`媒体取不回 ${url.split('?')[0]}：${error.message}`);
+        response = await this.fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(60000) });
+        if (response.ok) return Buffer.from(await response.arrayBuffer());
+      } catch (error) { response = { error }; }
+      const reason = response.error ? response.error.message : `HTTP ${response.status}`;
+      if (response.status < 500 || attempt >= pauses.length) {
+        throw Object.assign(new Stop(`媒体取不回 ${url.split('?')[0]}：${reason}`), { network: Boolean(response.error) });
       }
+      await new Promise(done => setTimeout(done, pauses[attempt]));
     }
   }
   async deploy() {
@@ -213,12 +232,15 @@ export function loadItem(file) {
   try { item = JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, '')); } catch (e) { fail(`读不了输入文件 ${file}：${e.message}`); }
   const problems = [];
   const need = (ok, message) => { if (!ok) problems.push(message); };
-  need(item.kind === 'post' || item.kind === 'product', 'kind 只能是 post 或 product');
+  need(Object.hasOwn(KINDS, item.kind ?? ''), 'kind 只能是 post、product、product-category 或 post-category');
+  const category = isCategory(item.kind);
   need(text(item.locale), 'locale 必填：RXCMS 后台的语言代码（/api/v1/config 的 abbr），例如 en');
   need(typeof item.slug === 'string' && SLUG.test(item.slug), 'slug 必填：小写字母、数字和连字符，例如 how-to-choose-a-pump');
-  need(text(item.title), 'title 必填');
+  if (category) need(text(item.name), 'name（分类名称）必填，并用本语言写');
+  else need(text(item.title), 'title 必填');
   need(text(item.description), 'description（列表简介）必填，并用本语言写');
-  need(text(item.content), 'content（Markdown 正文）必填');
+  if (category) need(item.content === undefined || typeof item.content === 'string', 'content（分类介绍，Markdown）可不填，填就须是文字');
+  else need(text(item.content), 'content（Markdown 正文）必填');
   need(text(item.seo?.title) && text(item.seo?.description), 'seo.title 与 seo.description 必填（本语言）');
   need(item.seo?.robots === undefined || text(item.seo.robots), 'seo.robots 填就填完整字符串，例如 index,follow');
   need(item.schemaJson === undefined || (item.schemaJson && typeof item.schemaJson === 'object'), 'schemaJson 须是 JSON 对象或数组');
@@ -280,6 +302,14 @@ export function loadItem(file) {
       local(doc.src, `附件第 ${i + 1} 个`, { '.pdf': PDF });
     }
     for (const key of ['cover', 'tags', 'authorId', 'cta']) need(item[key] === undefined, `${key} 只用于文章（产品页模板已有询盘入口）`);
+  } else if (category) {
+    // RXCMS categories store one image (mediaId) without alt text; the site uses the category name as alt.
+    if (item.image !== undefined) image(item.image, 'image（分类图片）', true, false);
+    need(item.parent === undefined || (typeof item.parent === 'string' && SLUG.test(item.parent) && item.parent !== item.slug), 'parent 填上级分类的 slug（不能是自己）');
+    need(item.order === undefined || (Number.isInteger(item.order) && item.order >= 0), 'order 填排序数字（越小越靠前）');
+    for (const key of ['title', 'category', 'cover', 'tags', 'authorId', 'cta', 'images', 'faqs', 'attachments', 'shortTitle', 'features', 'content2', 'content3', 'relatedSlugs', 'schemaJson']) {
+      need(item[key] === undefined, `${key} 不用于分类：分类用 name、description、content、image、parent、order、seo`);
+    }
   }
   if (problems.length) fail('输入没通过检查，没有联网、没有写入：\n- ' + problems.join('\n- '));
   return { item, files };
@@ -336,8 +366,7 @@ export async function getById(client, site, kind, id) {
 }
 async function categoryId(client, site, kind, slug) {
   const k = KINDS[kind];
-  const type = kind === 'post' ? 'PostCategory' : 'ProductCategory';
-  const rows = await listAll(client, k.category, type, { ...scope(site), slug: { _eq: slug } }, 'id slug name websiteId langId');
+  const rows = await listAll(client, k.category, k.categoryType, { ...scope(site), slug: { _eq: slug } }, 'id slug name websiteId langId');
   const hits = rows.filter(r => r.slug === slug);
   hits.forEach(r => sameScope(r, site));
   if (hits.length !== 1) fail(`本站本语言（${site.locale}）找到 ${hits.length} 个 slug=${slug} 的分类：没有就先在后台建好（各语言都要建），多个就先去重`);
@@ -428,7 +457,7 @@ export async function createTags(client, site, plan, log) {
 
 // ---------- everything checked before the first write (shared by check and publish) ----------
 
-export async function plan(client, file, { update = false } = {}) {
+export async function plan(client, file, { update = false, pending = new Set() } = {}) {
   const { item, files } = loadItem(file);
   const site = await siteOf(client, item.locale);
   for (const [src, info] of files) {
@@ -439,7 +468,10 @@ export async function plan(client, file, { update = false } = {}) {
   if (existing && !update) fail(`本站本语言已有 slug=${item.slug} 的 ${item.kind}（ID ${existing.id}）：确认要改它再加 --update`);
   if (existing && !site.conditionalSet) fail('服务端没有声明 conditionalSet，不能安全修改已有内容：请在后台手工修改');
   const relations = {};
-  if (item.category) relations.categoryId = await categoryId(client, site, item.kind, item.category);
+  // pending: categories this batch creates first (check only): they cannot be looked up yet.
+  const lookup = async (kind, slug) => pending.has(`${KINDS[kind].categoryType}:${slug}`) ? 'pending' : categoryId(client, site, kind, slug);
+  if (item.category) relations.categoryId = await lookup(item.kind, item.category);
+  if (item.parent) relations.parentId = await lookup(item.kind, item.parent);
   if (item.kind === 'post') {
     relations.author = await checkAuthor(client, site, item.authorId);
     relations.tags = await planTags(client, site, item.tags);
@@ -447,6 +479,7 @@ export async function plan(client, file, { update = false } = {}) {
   if (existing) { // category/author are not changed on update; tags may only be added
     const diff = [];
     if (relations.categoryId !== undefined && Number(existing.categoryId) !== relations.categoryId) diff.push('分类');
+    if (isCategory(item.kind) && Number(existing.parentId || 0) !== (relations.parentId ?? 0)) diff.push('上级分类');
     if (item.kind === 'post' && Number(existing.authorId) !== relations.author.id) diff.push('作者');
     if (item.kind === 'post') {
       const want = new Set(relations.tags.map(t => t.id).filter(id => id != null));
@@ -461,12 +494,12 @@ export async function plan(client, file, { update = false } = {}) {
         if (!have?.length) continue;
         const want = [];
         for (const entry of list) want.push([(await findUploaded(client, site, files.get(entry.src)))?.id ?? null, altOf(entry)]);
-        if (!same(rowKey(have), want)) fail(`已有产品的${label}（文件、顺序或说明）与输入不同：本工具不删改${label}行，请在后台调整后再运行；后台没有任何改动`);
+        if (!isPrefix(rowKey(have), want)) fail(`已有产品的${label}（文件、顺序或说明）与输入不同：本工具不删改${label}行，请在后台调整后再运行；后台没有任何改动`);
       }
     }
   }
   // Inquiry cards are placed now, so a wrong anchor stops before anything is created or uploaded.
-  const body = item.kind === 'post' ? insertCtas(item.content, item.cta) : item.content;
+  const body = item.kind === 'post' ? insertCtas(item.content, item.cta) : item.content; // categories: may be undefined
   return { item, files, site, existing, relations, body };
 }
 
@@ -475,6 +508,23 @@ export async function plan(client, file, { update = false } = {}) {
 const uploadName = (path, hash, ext) =>
   (basename(path, extname(path)).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'file') + `-${hash.slice(0, 10)}${ext}`;
 const fileUrl = media => media?.file?.original || media?.file?.url; // R2 objects: short-lived signed URL, used in memory only
+
+// Cloudflare Images re-encodes on delivery: no URL returns the uploaded bytes (rxcms-server media_storage_helpers.go
+// cloudflareOriginalURL serves the "public" variant). There the identity is our content-hash upload name plus the byte
+// size the server counted at upload, and delivery is an anonymous GET that returns an image. Other storage: byte hash.
+const reencoded = media => media?.storageType === 'cloudflare_images';
+const isImage = b => MAGIC['image/jpeg'](b) || MAGIC['image/webp'](b) || (b[0] === 0x89 && b.subarray(1, 4).toString('latin1') === 'PNG') ||
+  b.subarray(0, 3).toString('latin1') === 'GIF' || b.subarray(4, 12).toString('latin1').startsWith('ftypavi');
+// deliver=false (reuse lookup): Cloudflare Images identity comes from the record alone; the delivery GET runs at readback.
+async function sameFile(client, media, hash, size, { deliver = true } = {}) {
+  if (reencoded(media)) {
+    if (Number(media.size) !== size || !media.name?.includes(hash.slice(0, 10))) return false;
+    if (!deliver) return true;
+    try { return isImage(await client.mediaBytes(fileUrl(media))); }
+    catch (error) { if (error.network) return 'unreachable'; throw error; } // this machine cannot reach the CDN
+  }
+  return sha256(await client.mediaBytes(fileUrl(media))) === hash;
+}
 
 async function mediaById(client, site, id) {
   return (await client.data(`query($where:MediaBoolExp!){oneMedia(where:$where){${MEDIA_FIELDS}}}`,
@@ -486,8 +536,8 @@ async function findUploaded(client, site, info) {
   const hash = sha256(bytes), name = uploadName(info.path, hash, info.ext);
   const rows = await listAll(client, 'mediaList', 'Media', { name: { _eq: name }, websiteId: { _eq: site.websiteId } }, MEDIA_FIELDS);
   for (const media of rows) {
-    if (media.uploadStatus === 'confirmed' && fileUrl(media) && sha256(await client.mediaBytes(fileUrl(media))) === hash) {
-      return { id: Number(media.id), url: media.file.url, hash, name };
+    if (media.uploadStatus === 'confirmed' && fileUrl(media) && await sameFile(client, media, hash, bytes.length, { deliver: false })) {
+      return { id: Number(media.id), url: media.file.url, hash, size: bytes.length, name };
     }
   }
   return null;
@@ -515,7 +565,7 @@ async function uploadFile(client, site, info, log) {
   const media = await mediaById(client, site, id);
   if (media?.uploadStatus !== 'confirmed' || !media.file?.url) fail(`文件 ${name}（媒体 ${id}）还没确认（${media?.uploadStatus}）：稍后重跑会自动复用`);
   log.push(`上传 ${name}（媒体 ${media.id}）`);
-  return { id: Number(media.id), url: media.file.url, hash };
+  return { id: Number(media.id), url: media.file.url, hash, size: bytes.length };
 }
 
 // ---------- write ----------
@@ -524,6 +574,13 @@ const seoSync = (seo, metaId) => ({ sync: { ...(metaId ? { id: String(metaId) } 
   ...(seo.robots ? { seoRobots: seo.robots } : {}) } });
 
 function fields(item, content, media) {
+  if (isCategory(item.kind)) {
+    const out = { name: item.name, description: item.description };
+    if (content !== undefined) out.content = content;
+    if (item.order !== undefined) out.seqValue = item.order;
+    if (item.image) out.mediaId = media.get(item.image.src).id;
+    return out;
+  }
   const out = { title: item.title, description: item.description, content };
   if (item.schemaJson !== undefined) out.schemaJson = item.schemaJson;
   if (item.kind === 'post') out.coverId = media.get(item.cover.src).id;
@@ -537,11 +594,13 @@ const bySeq = rows => [...(rows || [])].sort((a, b) => (a.seqValue ?? 0) - (b.se
 const faqRows = item => (item.faqs || []).map((q, i) => ({ question: q.question, answer: q.answer, seqValue: i + 1 }));
 
 const rowKey = rows => bySeq(rows).map(r => [Number(r.mediaId), r.altText ?? null]);
+// Rows already in the backend must be the first rows of the input, unchanged: then the missing tail (e.g. after a write
+// that timed out halfway) is added. Anything else would mean deleting or rewriting rows, which this tool never does.
+const isPrefix = (have, want) => have.length <= want.length && same(have, want.slice(0, have.length));
 // Product gallery / attachment rows (ProductMedia / ProductAttachment), one upsert per row, as the verified seo-rxcms path.
 // Existing rows are compared (media, order, alt) before any write in publish(); here only empty lists get rows.
 async function ensureRows(client, type, label, productId, want, have, log) {
-  if (have?.length) return;
-  for (const row of want) {
+  for (const row of want.slice(have?.length ?? 0)) { // existing rows were checked to be an unchanged prefix
     const resp = await client.write(`mutation($object:${type}Input!){upsertOne${type}(object:$object){id}}`, { object: { productId: Number(productId), ...row } });
     writeError(client, resp, `${label}第 ${row.seqValue} 项`);
     log.push(`挂上${label}第 ${row.seqValue} 项（媒体 ${row.mediaId}）`);
@@ -566,34 +625,45 @@ async function syncFaqs(client, item, productId, existing, log) {
 export async function publish(client, file, { draft = false, update = false, deploy = true } = {}) {
   const p = await plan(client, file, { update });
   const { item, site, existing, relations } = p;
+  const category = isCategory(item.kind);
+  if (category && draft) fail('分类没有草稿状态：去掉 --draft');
   if (existing && draft && existing.status === 'published') fail('已发布的内容不能用 --draft 改回草稿：下架请在后台操作');
   const log = [];
   if (item.kind === 'post') await createTags(client, site, relations.tags, log);
   const media = new Map();
   for (const [src, info] of p.files) media.set(src, await uploadFile(client, site, info, log));
-  const content = rewriteImages(p.body,
+  const content = p.body === undefined ? undefined : rewriteImages(p.body,
     new Map([...media].map(([src, m]) => [src, m.url])));
   const k = KINDS[item.kind];
-  const status = draft ? 'draft' : 'published';
+  const status = category ? null : draft ? 'draft' : 'published'; // categories have no status
   const tagIds = (relations.tags || []).map(t => t.id);
   const gallery = item.kind === 'product' ? item.images.map((e, i) => ({ mediaId: media.get(e.src).id, altText: e.alt, seqValue: i + 1 })) : [];
   const docs = item.kind === 'product' ? (item.attachments || []).map((d, i) => ({ mediaId: media.get(d.src).id, altText: d.name, seqValue: i + 1 })) : [];
   if (existing && item.kind === 'product') { // before any object write: this tool does not reorder, relabel or delete rows
     for (const [label, want, have] of [['图库', gallery, existing.medias], ['附件', docs, existing.attachments]]) {
-      if (have?.length && !same(rowKey(have), rowKey(want))) fail(`已有产品的${label}（媒体、顺序或说明）与输入不同：本工具不删改${label}行，请在后台调整后再运行；后台还没有改动`);
+      if (have?.length && !isPrefix(rowKey(have), rowKey(want))) fail(`已有产品的${label}（媒体、顺序或说明）与输入不同：本工具不删改${label}行，请在后台调整后再运行；后台还没有改动`);
+    }
+  }
+  if (existing) { // rerun after an interruption: what already matches is not written again
+    const pre = await verify(client, site, item, existing.id, { content, media, relations, status, metaId: existing.metaId });
+    if (!pre.problems.length) {
+      return { ok: true, id: String(existing.id), kind: item.kind, locale: item.locale, slug: item.slug, status,
+        website: `${site.websiteName ?? ''} (${site.websiteId})`, log: [...log, '后台已与输入一致，未写入'], problems: [], checked: pre.checked, unverified: pre.unverified,
+        deploy: '无变化，没有触发部署', next: '后台已与输入一致' };
     }
   }
   let id;
   const problems = [];
   if (!existing) {
-    const object = { ...fields(item, content, media), websiteId: site.websiteId, langId: site.langId, slug: item.slug, status,
+    const object = { ...fields(item, content, media), websiteId: site.websiteId, langId: site.langId, slug: item.slug,
       meta: seoSync(item.seo) };
-    if (!draft) object.publishedAt = new Date().toISOString();
+    if (category) { if (relations.parentId !== undefined) object.parentId = relations.parentId; }
+    else { object.status = status; if (!draft) object.publishedAt = new Date().toISOString(); }
     if (relations.categoryId !== undefined) object.categoryId = relations.categoryId;
     if (item.kind === 'post') {
       object.authorId = relations.author.id;
       object.tags = { add: tagIds.map(t => ({ id: String(t) })) };
-    } else {
+    } else if (item.kind === 'product') {
       object.published = !draft;
       if (item.faqs?.length) object.faqs = { add: faqRows(item) };
     }
@@ -603,11 +673,11 @@ export async function publish(client, file, { draft = false, update = false, dep
     writeError(client, resp, '新建');
     id = resp.data?.['upsertOne' + k.type]?.id;
     if (!id) fail('新建响应没有 ID：先运行 readback 查后台，不要直接重跑 publish');
-    log.push(`新建 ${item.kind} ${id}（${status}）`);
+    log.push(`新建 ${item.kind} ${id}${status ? `（${status}）` : ''}`);
   } else {
     id = existing.id;
     const set = fields(item, content, media);
-    if (!draft && existing.status !== 'published') {
+    if (!category && !draft && existing.status !== 'published') {
       set.status = 'published';
       if (item.kind === 'product') set.published = true;
       if (!existing.publishedAt) set.publishedAt = new Date().toISOString();
@@ -645,7 +715,7 @@ export async function publish(client, file, { draft = false, update = false, dep
   // Static sites only show the change after a rebuild: trigger the site's deploy hook once, after a clean publish.
   const deployed = !ok ? '读回不符，没有触发部署' : draft ? '草稿不触发部署' : !deploy ? '已按 --no-deploy 跳过部署，整批发完再运行 deploy' : await client.deploy();
   return { ok, id: String(id), kind: item.kind, locale: item.locale, slug: item.slug, status,
-    website: `${site.websiteName ?? ''} (${site.websiteId})`, log, problems: check.problems, checked: check.checked, deploy: deployed,
+    website: `${site.websiteName ?? ''} (${site.websiteId})`, log, problems: check.problems, checked: check.checked, unverified: check.unverified, deploy: deployed,
     next: ok ? '后台已写入并核对通过' : '读回与输入不符：先在后台核对，不要直接重跑 publish' };
 }
 
@@ -655,13 +725,14 @@ const parseJson = value => { if (typeof value !== 'string') return value; try { 
 
 export async function verify(client, site, item, id, expected) {
   const obj = await getById(client, site, item.kind, id);
-  const problems = [], checked = [];
+  const problems = [], checked = [], unverified = [];
   const eq = (label, actual, want) => { if (!same(actual ?? null, want ?? null)) problems.push(`${label} 不一致`); else checked.push(label); };
+  const category = isCategory(item.kind);
   eq('slug', obj.slug, item.slug);
-  eq('标题', obj.title, item.title);
+  if (category) eq('名称', obj.name, item.name); else eq('标题', obj.title, item.title);
   eq('列表简介', obj.description, item.description);
-  eq('正文', obj.content, expected.content);
-  eq('状态', obj.status, expected.status);
+  if (expected.content !== undefined) eq('正文', obj.content, expected.content);
+  if (!category) eq('状态', obj.status, expected.status);
   if (obj.isDeleted) problems.push('对象在回收站');
   eq('SEO 标题', obj.meta?.seoTitle, item.seo.title);
   eq('SEO 描述', obj.meta?.seoDescription, item.seo.description);
@@ -670,15 +741,23 @@ export async function verify(client, site, item, id, expected) {
   if (expected.metaId && String(obj.metaId) !== String(expected.metaId)) problems.push('SEO 记录 ID 变了');
   if (item.schemaJson !== undefined) eq('schemaJson', parseJson(obj.schemaJson), item.schemaJson);
   if (expected.relations.categoryId !== undefined) eq('分类', Number(obj.categoryId), expected.relations.categoryId);
-  const hashes = []; // [url, sha256, label]
-  if (item.kind === 'post') {
+  const hashes = []; // [media, expected (media map entry), label]
+  if (category) {
+    eq('上级分类', Number(obj.parentId || 0), expected.relations.parentId ?? 0);
+    if (item.order !== undefined) eq('排序', obj.seqValue, item.order);
+    if (item.image) {
+      const m = expected.media.get(item.image.src);
+      eq('分类图片', Number(obj.mediaId), m.id);
+      hashes.push([await mediaById(client, site, m.id), m, '分类图片']);
+    }
+  } else if (item.kind === 'post') {
     eq('作者', Number(obj.authorId), expected.relations.author.id);
     eq('标签', (obj.tags || []).map(t => Number(t.id)).sort((a, b) => a - b), expected.relations.tags.map(t => t.id).sort((a, b) => a - b));
     const cards = (obj.content?.match(/<figure class="cta" data-cta="inquiry">/g) || []).length;
     if (cards !== (item.cta || []).length) problems.push(`询盘卡片 ${cards} 张，应为 ${(item.cta || []).length} 张`);
     const cover = expected.media.get(item.cover.src);
     eq('封面', Number(obj.coverId), cover.id);
-    hashes.push([fileUrl(obj.cover), cover.hash, '封面']);
+    hashes.push([await mediaById(client, site, cover.id), cover, '封面']);
   } else {
     eq('图库', bySeq(obj.medias).map(r => [Number(r.mediaId), r.altText]), item.images.map(e => [expected.media.get(e.src).id, e.alt]));
     eq('附件', bySeq(obj.attachments).map(r => [Number(r.mediaId), r.altText]), (item.attachments || []).map(d => [expected.media.get(d.src).id, d.name]));
@@ -687,16 +766,20 @@ export async function verify(client, site, item, id, expected) {
     for (const [label, list] of [['产品图', item.images], ['附件', item.attachments || []]]) {
       for (const entry of list) {
         const m = expected.media.get(entry.src);
-        hashes.push([fileUrl(await mediaById(client, site, m.id)), m.hash, `${label} ${entry.src}`]);
+        hashes.push([await mediaById(client, site, m.id), m, `${label} ${entry.src}`]);
       }
     }
   }
-  // Media: anonymous fetch, byte hash must equal the local file. Already-hosted images and videos must at least be reachable.
-  for (const [src, m] of expected.media) if (obj.content?.includes(m.url)) hashes.push([m.url, m.hash, `正文图 ${src}`]);
-  for (const [url, hash, label] of hashes) {
-    if (!url) { problems.push(`${label} 读回没有地址`); continue; }
-    try { if (sha256(await client.mediaBytes(url)) !== hash) problems.push(`${label} 字节与本地文件不符`); else checked.push(label); }
-    catch (error) { problems.push(error.message); }
+  // Media: anonymous fetch must match the local file (see sameFile). Already-hosted images and videos must at least be reachable.
+  for (const [src, m] of expected.media) if (obj.content?.includes(m.url)) hashes.push([await mediaById(client, site, m.id), m, `正文图 ${src}`]);
+  for (const [media, m, label] of hashes) {
+    if (!fileUrl(media)) { problems.push(`${label} 读回没有地址`); continue; }
+    try {
+      const same = await sameFile(client, media, m.hash, m.size);
+      if (same === 'unreachable') { checked.push(`${label}（媒体记录）`); unverified.push(`${label}：本机连不上图片 CDN（${new URL(fileUrl(media)).host}），公开地址能否打开未验证`); }
+      else if (same) checked.push(label);
+      else problems.push(`${label} ${reencoded(media) ? '的媒体记录（文件名哈希、大小）或投递格式' : '字节'}与本地文件不符`);
+    } catch (error) { problems.push(error.message); }
   }
   const uploaded = new Set([...expected.media.values()].map(m => m.url));
   const remote = [...contentImages(obj.content || '').map(e => e.src), ...contentVideos(obj.content || '').flatMap(v => [v.src, v.poster])]
@@ -704,11 +787,12 @@ export async function verify(client, site, item, id, expected) {
   for (const src of new Set(remote)) {
     try { await client.mediaBytes(src); checked.push(`已托管媒体 ${src}`); } catch (error) { problems.push(error.message); }
   }
-  if (expected.status === 'published') { // what the website build will actually read
+  if (category || expected.status === 'published') { // what the website build will actually read
     try {
-      const pub = await client.get(`/api/v1/content/${item.kind}/${encodeURIComponent(item.slug)}?` + new URLSearchParams({ locale: site.locale }));
+      const pub = await client.get(`/api/v1/content/${KINDS[item.kind].publicType}/${encodeURIComponent(item.slug)}?` + new URLSearchParams({ locale: site.locale }));
       if (String(pub.id) !== String(id) || pub.locale !== site.locale) problems.push('公开接口返回的不是这条内容');
       else checked.push('公开接口');
+      if (category && item.image && !fileUrl(pub.data?.media)) problems.push('公开接口没有返回分类图片');
       if (item.kind === 'product') {
         // The site build rejects expiring signed media URLs; a PDF only delivered that way would break the next deploy.
         const urls = (pub.data?.attachments || []).map(a => fileUrl(a?.media ?? a)).filter(Boolean);
@@ -727,14 +811,68 @@ export async function verify(client, site, item, id, expected) {
       }
     } catch (error) { problems.push(`公开接口读回失败：${error.message}`); }
   }
-  return { problems, checked, object: obj };
+  return { problems, checked, unverified, object: obj };
 }
 
 export async function readback(client, { kind, locale, slug }) {
-  if (!KINDS[kind] || !text(locale) || !SLUG.test(slug || '')) fail('readback 需要 --kind post|product --locale <abbr> --slug <slug>');
+  if (!Object.hasOwn(KINDS, kind ?? '') || !text(locale) || !SLUG.test(slug || '')) fail('readback 需要 --kind post|product|product-category|post-category --locale <abbr> --slug <slug>');
   const site = await siteOf(client, locale);
   const obj = await findBySlug(client, site, kind, slug);
   return obj ? { found: true, website: `${site.websiteName ?? ''} (${site.websiteId})`, object: obj } : { found: false };
+}
+
+// ---------- batch ----------
+
+function batchFiles(dir) {
+  const out = [];
+  const walk = d => {
+    for (const entry of readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.isDirectory()) walk(join(d, entry.name));
+      else if (entry.name.toLowerCase().endsWith('.json')) out.push(join(d, entry.name));
+    }
+  };
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) fail(`--dir 不是文件夹：${dir}`);
+  walk(dir);
+  if (!out.length) fail(`${dir} 里没有 .json 内容文件`);
+  return out;
+}
+
+// One folder, one command: every file passes the offline checks before anything is read or written remotely.
+export async function batch(client, command, dir, { update = false, draft = false, deploy = true } = {}) {
+  const loaded = [], problems = [];
+  for (const file of batchFiles(dir)) {
+    try { loaded.push({ file, item: loadItem(file).item }); } catch (error) { if (!(error instanceof Stop)) throw error; problems.push(`${file}\n${error.message}`); }
+  }
+  if (problems.length) fail(`有 ${problems.length} 个文件没通过离线检查，整批没有联网、没有写入：\n\n${problems.join('\n\n')}`);
+  const rank = ({ item }) => isCategory(item.kind) ? (item.parent ? 1 : 0) : 2;
+  loaded.sort((a, b) => rank(a) - rank(b));
+  const pending = new Set();
+  const results = [];
+  for (const { file, item } of loaded) {
+    const name = relative(dir, file).split(sep).join('/');
+    if (command === 'check') {
+      const p = await plan(client, file, { update, pending });
+      if (isCategory(item.kind) && !p.existing) pending.add(`${KINDS[item.kind].categoryType}:${item.slug}`);
+      results.push({ file: name, kind: item.kind, slug: item.slug, action: p.existing ? `修改已有 ${p.existing.id}` : '新建' });
+      continue;
+    }
+    let r;
+    try { r = await publish(client, file, { update, draft, deploy: false }); }
+    catch (error) {
+      if (!(error instanceof Stop)) throw error;
+      const done = results.map(x => `${x.file}（${x.id}）`).join('、') || '无';
+      fail(`整批在 ${name} 停下，没有触发部署。已完成：${done}。
+${error.message}`);
+    }
+    results.push({ file: name, kind: item.kind, slug: item.slug, id: r.id, ok: r.ok, log: r.log, problems: r.problems, unverified: r.unverified });
+    if (!r.ok) {
+      return { ok: false, done: results, stopped: name, deploy: '读回不符，整批停止，没有触发部署',
+        next: `${name} 读回与输入不符：先在后台核对；修好后加 --update 重跑整批（已与输入一致的不再写入）` };
+    }
+  }
+  if (command === 'check') return { ok: true, count: results.length, items: results };
+  return { ok: true, count: results.length, items: results, unverified: results.flatMap(x => x.unverified.map(u => `${x.file}：${u}`)),
+    deploy: draft ? '草稿不触发部署' : !deploy ? '已按 --no-deploy 跳过部署' : await client.deploy() };
 }
 
 // ---------- CLI ----------
@@ -754,13 +892,15 @@ export async function main(argv, fetcher = fetch) {
   const a = args(argv);
   const command = a._[0];
   if (!['check', 'publish', 'readback', 'deploy'].includes(command) || !a.site) {
-    fail('用法：check|publish|readback|deploy --site <网站文件夹> [--file <内容.json>] [--draft] [--update] [--no-deploy]；readback 用 --kind --locale --slug');
+    fail('用法：check|publish|readback|deploy --site <网站文件夹> [--file <内容.json> | --dir <文件夹>] [--draft] [--update] [--no-deploy]；readback 用 --kind --locale --slug');
   }
   const client = new Client(readSiteEnv(a.site), fetcher);
   try {
     if (command === 'readback') return await readback(client, a);
     if (command === 'deploy') return { deploy: await client.deploy() };
-    if (!a.file) fail(`${command} 需要 --file <内容.json>`);
+    if (a.dir && a.file) fail('--dir 与 --file 只能用一个');
+    if (a.dir) return await batch(client, command, a.dir, { update: a.update, draft: a.draft, deploy: !a['no-deploy'] });
+    if (!a.file) fail(`${command} 需要 --file <内容.json> 或 --dir <文件夹>`);
     if (command === 'check') {
       const p = await plan(client, a.file, { update: a.update });
       return { ok: true, website: `${p.site.websiteName ?? ''} (${p.site.websiteId})`, kind: p.item.kind, locale: p.item.locale,

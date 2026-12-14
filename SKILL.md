@@ -76,7 +76,7 @@ metadata:
    - 纯静态站的首页、联系页等固定页面使用 `.astro` 页面和共用组件，独立于文章数量。按站点需要启用文章或产品栏目。
    - local 产品和文章使用 Astro 内容集合：`src/content/products/<语言>/*.md`、`src/content/articles/<语言>/*.md`，frontmatter 校验必填字段，共享 key 关联译文；不再使用产品 JSON。缺译文不生成页面，本地文章存在时接通栏目及详情。RXCMS / WordPress 保留原适配流程。
    - 本地页面图片放 `src/assets/`，集合图片用 `image()` 引用并填写 alt，页面用 `astro:assets` 的 Image / Picture 输出宽高和多尺寸，栅格图优先 WebP。首屏主图 eager + high，其余 lazy。大型 SVG、固定地址的 favicon 和分享图保留 public；远程 CMS 图片保持原处理。不要生成虚构品牌素材。
-   - 用户要求把文章或产品发布到 RXCMS 后台时，读取 [rxcms-publish](references/rxcms-publish.md)，用随包的 `scripts/rxcms-publish.mjs` 先 check 再 publish，凭证只从网站文件夹的 `.env` 读。发布写入后台不等于网站已更新，static 站还要重新构建部署。
+   - 用户要求把文章、产品或分类发布到 RXCMS 后台时，读取 [rxcms-publish](references/rxcms-publish.md)，用随包的 `scripts/rxcms-publish.mjs` 先 check 再 publish（整批内容放一个文件夹用 `--dir`，分类自动先发），不为某次发布另写脚本，凭证只从网站文件夹的 `.env` 读。发布写入后台不等于网站已更新，static 站还要重新构建部署。
    - 加 301 之前先判断是新站还是旧站：只有已经正式发布过、旧网址可能被搜索引擎收录或被外部链接引用的旧站，改版或换域名时才在网站的 `config/redirects.mjs` 登记旧地址到新地址（只跳一次，永久 301），运行 `npm run configure:redirects` 生成平台规则并提交。还没正式发布的新站（包括已部署到预览或正式域名但仍禁止收录的站）没有旧数据，改网址直接改，不加 301、不登记跳转；判断不了就问用户网站是否发布过。
    - 启用 RXCMS 询盘时读取 [inquiry](references/inquiry.md)。static 可以独立配置询盘函数，不因此切换 server；配置后先生成对应平台入口并提交，再部署。保存、垃圾判定和通知结果分别表达，旧后端通知结果未提供就标未知。客户建站到联调阶段再取得测试站点与收件人，不能要求 skill 使用者在尚未建站时提供这些信息。
    - 涉及 Cookie 弹窗、Google 统计或广告时读取 [consent](references/consent.md)。新模板有默认开启但无 Google ID 的同意框；解释用途和开关，沿用用户已有选择。关闭同时停用随包标签，不注入真实站点的跟踪 ID；交付文档写清配置、数据用途和未验证项。
