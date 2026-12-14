@@ -1,4 +1,5 @@
 import settings from '../../site.config.mjs';
+import { PRODUCT_BASE, POST_BASE, ABOUT_PATH, CONTACT_PATH, PRIVACY_PATH, TERMS_PATH, SEARCH_PATH, authorHref } from '../lib/paths.mjs';
 
 /** @typedef {{ code: string, htmlLang: string, name: string, dir: 'ltr' | 'rtl' }} Locale */
 /** @returns {{ defaultLocale: string, locales: Locale[] }} */
@@ -10,7 +11,9 @@ export function resolveI18n(settings, env = process.env) {
   };
   if (!Array.isArray(config.locales) || !config.locales.length) throw new Error('i18n.locales must contain at least one language.');
   const codes = new Set(), tags = new Set();
-  const reserved = ['products', 'articles', 'authors', 'contact', 'privacy-policy', 'api'];
+  // A language code is the first URL segment, so it must not be a section or fixed-page name.
+  const firstSegment = path => path.split('/')[1];
+  const reserved = [PRODUCT_BASE, POST_BASE, ...[ABOUT_PATH, CONTACT_PATH, PRIVACY_PATH, TERMS_PATH, SEARCH_PATH, authorHref(0)].map(firstSegment), 'api'];
   const locales = config.locales.map(locale => {
     const { code, htmlLang, name, dir = 'ltr' } = locale;
     if (typeof code !== 'string' || !code || code.startsWith('-') || code.endsWith('-') || code.includes('--') ||

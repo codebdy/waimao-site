@@ -1,0 +1,14 @@
+---
+// /products/page/<n>/ (n >= 2) in the default language; page 1 is /products/ (no /products/page/1/).
+import Products from '../index.astro';
+import { pageRoutes, type PageRoute } from '../../../data/catalog';
+import { i18n } from '../../../i18n/config.mjs';
+export const prerender = true;
+export function getStaticPaths() {
+  return pageRoutes.filter(page => page.kind === 'products' && page.locale === i18n.defaultLocale && page.list!.page > 1)
+    .map(route => ({ params: { page: String(route.list!.page) }, props: { route } }));
+}
+interface Props { route: PageRoute; }
+const { route } = Astro.props;
+---
+<Products locale={route.locale} route={route} />

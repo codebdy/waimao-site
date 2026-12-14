@@ -162,3 +162,5 @@ HTTPS_PROXY=http://127.0.0.1:<代理端口> HTTP_PROXY=http://127.0.0.1:<代理�
 5. **只读调查别人的仓库**：不切换 rxcms-server、rxcms-frontend 的当前分支；需要改服务端时经用户同意再做。
 
 （教训：正文视频曾按 R2 设计，实际后台存在 Cloudflare Stream，而且后台本来就能正常上传。）
+
+字段清单（各类内容在后台界面能否编辑、网站怎么用、PageMeta 全部字段、不收录的取值）见 [RXCMS 字段参考](rxcms-fields.md)。

@@ -1,0 +1,17 @@
+---
+// /posts/categories/<slug>/ and /posts/categories/<slug>/page/<n>/ (n >= 2) in the default language,
+// only for post categories this language has (src/data/catalog.ts). Never /posts/?category=<slug>.
+import Posts from '../../index.astro';
+import { pageRoutes, type PageRoute } from '../../../../data/catalog';
+import { i18n } from '../../../../i18n/config.mjs';
+export const prerender = true;
+export function getStaticPaths() {
+  return pageRoutes.filter(page => page.kind === 'post-category' && page.locale === i18n.defaultLocale).map(route => ({
+    params: { slug: route.list!.category!.slug, page: route.list!.page === 1 ? undefined : `page/${route.list!.page}` },
+    props: { route },
+  }));
+}
+interface Props { route: PageRoute; }
+const { route } = Astro.props;
+---
+<Posts locale={route.locale} route={route} />

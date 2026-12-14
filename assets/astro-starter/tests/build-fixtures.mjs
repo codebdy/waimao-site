@@ -77,12 +77,24 @@ globalThis.fetch = async input => {
       const item = rx.products.find(p => p.slug === slug && p.locale === url.searchParams.get('locale'));
       return item ? Response.json(item) : new Response(null, { status: 404 });
     }
+    // Like content_api.go: category content and meta only in the detail (base-language fallback when this language has none).
+    const detailType = ['product_category', 'post_category'].find(type => url.pathname.startsWith('/api/v1/content/' + type + '/'));
+    if (detailType) {
+      const slug = decodeURIComponent(url.pathname.slice(('/api/v1/content/' + detailType + '/').length));
+      const same = (detailType === 'product_category' ? rx.productCategories : rx.postCategories).filter(c => c.slug === slug);
+      const item = same.find(c => c.locale === url.searchParams.get('locale')) ?? same.find(c => c.locale === 'en') ?? same[0];
+      return item ? Response.json(item) : new Response(null, { status: 404 });
+    }
     const user = url.pathname.endsWith('/user');
-    const rows = url.pathname.endsWith('/product') ? rx.products : url.pathname.endsWith('/post') ? rx.posts : user ? rx.users : null;
+    // Category lists come back whole; the German request also gets the English rows (a fallback), which must not become German archives.
+    const categories = url.pathname.endsWith('/product_category') || url.pathname.endsWith('/post_category');
+    const rows = url.pathname.endsWith('/product') ? rx.products : url.pathname.endsWith('/post') ? rx.posts : user ? rx.users
+      : url.pathname.endsWith('/product_category') ? rx.productCategories : url.pathname.endsWith('/post_category') ? rx.postCategories : null;
     if (!rows) throw new Error('Unexpected RXCMS fixture route');
     // Like the API: content is per language; members come back for every language (base-language fallback).
-    const all = (user ? rows : rows.filter(item => item.locale === url.searchParams.get('locale')))
-      .map(({ data: { faqs, ...data }, ...item }) => ({ ...item, data }));
+    const all = (user || categories ? rows : rows.filter(item => item.locale === url.searchParams.get('locale')))
+      .map(({ data: { faqs, ...data }, ...item }) => ({ ...item, data }))
+      .map(({ data: { content, meta, ...data }, ...item }) => ({ ...item, data: categories ? data : { ...data, content, meta } }));
     const page = Number(url.searchParams.get('page')), pageSize = Number(url.searchParams.get('pageSize'));
     return Response.json({ items: all.slice((page-1)*pageSize, page*pageSize), total: all.length, page, pageSize });
   }
@@ -104,6 +116,8 @@ globalThis.fetch = async input => {
     if (variant === 'inquiry-vercel') config.ogImage = 'https://cdn.example.com/share.png';
     if (['rxcms', 'wordpress'].includes(variant)) { config.content.source = variant; }
     if (variant === 'rxcms') config.i18n = multilingual; // RXCMS static multilingual: one catalog per language, paired by slug
+    // On-demand search: prerendered noindex shells + generated Cloudflare Pages Functions (src/lib/search.mjs).
+    if (variant === 'rxcms') { config.search = { provider: 'rxcms' }; config.deployTarget = 'cloudflare'; }
     // Old address of a CMS product that still exists: platform 301, so no page and no sitemap entry.
     await writeFile(join(work, 'config/redirects.mjs'), variant === 'rxcms' ? "export default { '/products/sample-valve': '/products/sample-pump/' };\n" : 'export default {};\n');
     if (variant === 'consent-off') { config.cookieConsent.enabled = false; config.google.analyticsId = 'G-EXAMPLE123'; config.google.adsId = 'AW-123456'; }
@@ -119,23 +133,38 @@ globalThis.fetch = async input => {
       }));
     }
     if (variant === 'markdown') {
+      // Product URL rules: one product per page gives /products/page/2/ and a paged category archive.
+      config.productsPerPage = 1;
+      // Post URL rules: one post per page gives /posts/page/2/ and a paged post category archive.
+      config.postsPerPage = 1;
+      for (const [lang, slug, title] of [['en', 'guides', 'Guides'], ['de', 'leitfaeden', 'Leitfäden']]) {
+        await mkdir(join(work, `src/content/post-categories/${lang}`), { recursive: true });
+        await writeFile(join(work, `src/content/post-categories/${lang}/${slug}.md`), markdown({ key: 'guides', slug, title, description: `${title} fixture post category.` }, `## ${title} intro\n\nPost category **introduction**.`));
+      }
+      for (const [lang, slug, title] of [['en', 'components', 'Components'], ['de', 'bauteile', 'Bauteile']]) {
+        await mkdir(join(work, `src/content/categories/${lang}`), { recursive: true });
+        await writeFile(join(work, `src/content/categories/${lang}/${slug}.md`), markdown({ key: 'components', slug, title, description: `${title} fixture category.` }, `## ${title} intro\n\nCategory **introduction**.`));
+      }
       await mkdir(join(work, 'src/content/articles/en'), { recursive: true });
       await mkdir(join(work, 'src/content/articles/de'), { recursive: true });
       await writeFile(join(work, 'src/assets/products/fixture-icon.svg'), fixtureSvg);
       const svgImage = { ...fixtureImage, src: '../../../assets/products/fixture-icon.svg' };
-      const article = { key: 'local-guide', slug: 'local-guide', title: 'Local guide', description: 'Local article fixture.', images: [fixtureImage], publishedAt: '2026-01-02' };
+      const article = { key: 'local-guide', slug: 'local-guide', title: 'Local guide', description: 'Local article fixture.', images: [fixtureImage], publishedAt: '2026-01-02', category: 'guides', tags: ['Pumps'] };
       // Body links are written as default-language routes in every language; share fields are per page.
-      const linked = '## Markdown fixture\n\nThis is **real Markdown**. [Guide](/articles/local-guide/#part) [Undated](/articles/undated-guide/) [Contact](/contact/) [File](/files/sheet.pdf)';
+      const linked = '## Markdown fixture\n\nThis is **real Markdown**. [Guide](/posts/local-guide/#part) [Undated](/posts/undated-guide/) [Contact](/contact/) [File](/files/sheet.pdf)';
       await writeFile(join(work, 'src/content/articles/en/local-guide.md'), markdown({ ...article, images: [svgImage], updatedAt: '2026-01-05',
         seoTitle: 'Finished SEO title', ogTitle: 'Share title', ogDescription: 'Share description.', ogImage: fixtureImage.src }, linked));
-      await writeFile(join(work, 'src/content/articles/de/ratgeber.md'), markdown({ ...article, slug: 'ratgeber-für-pumpen', title: 'Lokaler Ratgeber', images: [{ ...fixtureImage, alt: 'Neutrale Illustration' }], ogImage: null }, linked));
+      await writeFile(join(work, 'src/content/articles/de/ratgeber.md'), markdown({ ...article, slug: 'ratgeber-für-pumpen', title: 'Lokaler Ratgeber', images: [{ ...fixtureImage, alt: 'Neutrale Illustration' }], ogImage: null, category: 'leitfaeden', tags: ['Pumpen'] }, linked));
       // relatedSlugs hold default-language slugs; a translated product links to that product's version in its own language.
-      await writeFile(join(work, germanFile), germanProduct.replace('slug: muster-bauteil', 'slug: muster-bauteil-für-pumpen').replace('---\n\n', 'relatedSlugs:\n  - sample-component\n---\n\n').replace('---\r\n\r\n', 'relatedSlugs:\r\n  - sample-component\r\n---\r\n\r\n'));
+      await writeFile(join(work, germanFile), germanProduct.replace('slug: muster-bauteil', 'slug: muster-bauteil-für-pumpen').replace('---\n\n', 'relatedSlugs:\n  - sample-component\ncategory: bauteile\n---\n\n').replace('---\r\n\r\n', 'relatedSlugs:\r\n  - sample-component\r\ncategory: bauteile\r\n---\r\n\r\n'));
       // An image listed in frontmatter that the body also shows is rendered once (in the body) but still feeds Article.image.
-      await writeFile(join(work, 'src/content/articles/en/undated-guide.md'), markdown({ key: 'undated-guide', slug: 'undated-guide', title: 'Undated guide', description: 'No date or German translation.', images: [fixtureImage] },
+      await writeFile(join(work, 'src/content/articles/en/undated-guide.md'), markdown({ key: 'undated-guide', slug: 'undated-guide', title: 'Undated guide', description: 'No date or German translation.', images: [fixtureImage], category: 'guides' },
         '## Markdown fixture\n\nThis is **real Markdown** in a local content collection.\n\n![In the body](../../../assets/products/sample-component.png)'));
       // A second gallery image must stay lazy while the first is prioritized.
-      await writeFile(join(work, englishFile), englishProduct.replace(fixtureImage.src, svgImage.src).replace('---\n\n##', '  - src: ../../../assets/products/sample-component.png\n    alt: Additional illustration\n---\n\n##').replace('---\r\n\r\n##', '  - src: ../../../assets/products/sample-component.png\r\n    alt: Additional illustration\r\n---\r\n\r\n##'));
+      await writeFile(join(work, englishFile), englishProduct.replace(fixtureImage.src, svgImage.src).replace('---\n\n##', '  - src: ../../../assets/products/sample-component.png\n    alt: Additional illustration\ncategory: components\n---\n\n##').replace('---\r\n\r\n##', '  - src: ../../../assets/products/sample-component.png\r\n    alt: Additional illustration\r\ncategory: components\r\n---\r\n\r\n##'));
+      await writeFile(join(work, 'src/content/products/en/untranslated-component.md'), markdown({
+        key: 'untranslated-component', slug: 'untranslated-component', title: 'English-only sample component', description: 'No German translation.', specifications: [], category: 'components',
+      }));
     }
     await writeFile(join(work, 'site.config.mjs'), `export default ${JSON.stringify(config)};\n`);
     if (['rxcms', 'wordpress'].includes(variant)) {
@@ -174,14 +203,14 @@ globalThis.fetch = async input => {
       const meta = key => tags.find(tag => tag.name === 'meta' && (tag.attrs.property === key || tag.attrs.name === key))?.attrs.content;
       assert.ok(tags.some(tag => tag.name === 'link' && tag.attrs.rel === 'icon' && tag.attrs.href === '/favicon.svg'), `${file}: favicon missing`);
       assert.equal(meta('og:site_name'), config.name);
-      if (pagePath !== '/articles/local-guide/') { // that fixture page carries its own share image, checked below
+      if (pagePath !== '/posts/local-guide/') { // that fixture page carries its own share image, checked below
         assert.equal(meta('og:image'), config.ogImage ? new URL(config.ogImage, config.site).href : undefined);
         assert.equal(meta('twitter:card'), config.ogImage ? 'summary_large_image' : undefined);
       }
       const product = graph.find(node => node['@type'] === 'Product');
       const article = graph.find(node => node['@type'] === 'Article');
       if (['sample-component', 'sample-pump', 'sample-valve', 'untranslated-component', 'muster-bauteil-für-pumpen'].some(slug => pagePath === `${prefix}/products/${encodeURIComponent(slug)}/`)) assert.ok(product, `${file}: Product missing`);
-      const isArticlePage = relative(join(work, 'dist/articles'), file) === join('sample-news', 'index.html') || relative(join(work, 'dist/articles'), file) === join('undated-news', 'index.html');
+      const isArticlePage = relative(join(work, 'dist/posts'), file) === join('sample-news', 'index.html') || relative(join(work, 'dist/posts'), file) === join('undated-news', 'index.html');
       if (isArticlePage) assert.ok(article, `${variant}: Article missing`);
       if (product || article) {
         const entity = product || article;
@@ -191,8 +220,15 @@ globalThis.fetch = async input => {
         const breadcrumb = graph.find(node => node['@type'] === 'BreadcrumbList');
         assert.ok(breadcrumb, `${file}: BreadcrumbList missing`);
         assert.equal(breadcrumb['@id'], `${page.url}#breadcrumb`);
-        assert.deepEqual(breadcrumb.itemListElement.map(item => item.position), [1, 2, 3]);
-        assert.deepEqual(breadcrumb.itemListElement.map(item => item.item), [new URL(`${prefix}/`, config.site).href, new URL(`${prefix}${product ? '/products/' : '/articles/'}`, config.site).href, page.url]);
+        // Products and posts with a category this language generates get Home › Section › Category › Item.
+        const categoryPath = product ? (variant === 'rxcms' && pagePath === '/products/sample-pump/' ? '/products/categories/pumps/'
+          : variant === 'markdown' ? (german ? '/de/products/categories/bauteile/' : '/products/categories/components/') : null)
+          : variant === 'rxcms' ? `${prefix}/posts/categories/news/`
+          : variant === 'markdown' ? (german ? '/de/posts/categories/leitfaeden/' : '/posts/categories/guides/') : null;
+        const crumbs = [new URL(`${prefix}/`, config.site).href, new URL(`${prefix}${product ? '/products/' : '/posts/'}`, config.site).href,
+          ...(categoryPath ? [new URL(categoryPath, config.site).href] : []), page.url];
+        assert.deepEqual(breadcrumb.itemListElement.map(item => item.position), crumbs.map((_, index) => index + 1));
+        assert.deepEqual(breadcrumb.itemListElement.map(item => item.item), crumbs);
         assert.equal(breadcrumb.itemListElement[0].name, german ? 'Startseite' : 'Home');
         if (article) {
           assert.equal(article.headline, variant === 'markdown' ? (german ? 'Lokaler Ratgeber' : pagePath.includes('undated-guide') ? 'Undated guide' : 'Local guide') : variant === 'wordpress' ? 'Pumps & valves' : german ? 'Beispielnachricht' : 'Sample news');
@@ -233,7 +269,92 @@ globalThis.fetch = async input => {
         }
       }
     }
-    assert.equal(htmlPages.size, variant === 'rxcms' ? 16 : variant === 'markdown' ? 17 : isMultilingual ? 14 : 7);
+    assert.equal(htmlPages.size, variant === 'rxcms' ? 26 : variant === 'markdown' ? 27 : isMultilingual ? 14 : 7);
+    // Product URL rules (src/lib/paths.mjs): categories are pages, never /products/?category=…
+    for (const [path, page] of htmlPages) {
+      assert.ok(!page.tags.some(tag => tag.name === 'a' && /[?&]category=/.test(tag.attrs.href ?? '')), `${path}: category query link`);
+      assert.ok(!path.includes('/page/1/'), `${path}: page 1 is the list root`);
+      assert.ok(path === '/404.html' || path.endsWith('/'), `${path}: page addresses end with a slash`);
+      assert.ok(!/^\/(de\/)?articles\//.test(path), `${path}: posts live under /posts/`);
+      assert.ok(!page.tags.some(tag => tag.name === 'a' && /^\/(de\/)?articles\//.test(tag.attrs.href ?? '')), `${path}: link to /articles/`);
+      // Tag archives are navigation only (kingnod-v2): noindex, no canonical.
+      if (path.includes('/posts/tags/')) assert.equal(page.tags.find(tag => tag.attrs.name === 'robots').attrs.content, 'noindex, follow');
+    }
+    if (variant === 'rxcms') {
+      const sitemap = await readFile(join(work, 'dist/sitemap.xml'), 'utf8');
+      assert.ok(htmlPages.has('/products/categories/pumps/') && sitemap.includes('/products/categories/pumps/'));
+      assert.ok(htmlPages.get('/products/categories/pumps/').text.includes('Synthetic category introduction'));
+      // Category content and SEO title come from the category detail (the list row has neither).
+      assert.equal(htmlPages.get('/products/categories/pumps/').graph.find(node => node['@type'] === 'WebPage').name, 'Sample pumps');
+      // Exists in this language but has no live product: reachable, noindex, not in the sitemap.
+      assert.equal(htmlPages.get('/products/categories/valves/').tags.find(tag => tag.attrs.name === 'robots').attrs.content, 'noindex, follow');
+      assert.ok(!sitemap.includes('/products/categories/valves/'));
+      assert.ok(![...htmlPages.keys()].some(path => path.startsWith('/de/products/categories/')), 'English fallback categories get no German archive');
+      assert.ok(htmlPages.get('/products/sample-pump/').tags.some(tag => tag.name === 'a' && tag.attrs.href === '/products/categories/pumps/'));
+      // Search shells: noindex, out of the sitemap, header form on every page; the generated function fills in results.
+      for (const path of ['/search/', '/de/search/']) {
+        assert.equal(htmlPages.get(path).tags.find(tag => tag.attrs.name === 'robots').attrs.content, 'noindex, follow');
+        assert.ok(!sitemap.includes(path));
+      }
+      assert.ok(htmlPages.get('/products/').tags.some(tag => tag.name === 'form' && tag.attrs.action === '/search/' && tag.attrs.role === 'search'));
+      assert.deepEqual(JSON.parse(await readFile(join(work, 'dist/_routes.json'), 'utf8')).include, ['/search', '/search/', '/de/search', '/de/search/']);
+      const { onRequest } = await import(pathToFileURL(join(work, 'functions/search/index.js')).href);
+      const shellHtml = await readFile(join(work, 'dist/search/index.html'), 'utf8');
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = async url => { assert.equal(new URL(url).searchParams.get('locale'), 'en');
+        return Response.json({ items: [{ type: 'product', slug: 'sample-pump', data: { title: 'Sample pump' } }, { type: 'product', slug: 'sample-valve', data: { title: 'Redirected valve' } },
+          { type: 'product_category', slug: 'pumps', data: { name: 'Pumps' } }] }); };
+      try {
+        const response = await onRequest({ request: new Request('https://www.example.com/search/?q=pump'),
+          env: { RXCMS_API_BASE: 'https://api.example.com', RXCMS_SITE_KEY: secret, ASSETS: { fetch: async () => new Response(shellHtml) } } });
+        const html = await response.text();
+        assert.equal(response.status, 200);
+        assert.ok(html.includes('href="/products/sample-pump/"') && html.includes('href="/products/categories/pumps/"'));
+        assert.ok(!html.includes('Redirected valve') && !html.includes(secret));
+      } finally { globalThis.fetch = realFetch; }
+      // Post URL rules: category archives per language (paired by slug), tag archives noindex and out of the sitemap.
+      for (const path of ['/posts/categories/news/', '/de/posts/categories/news/']) assert.ok(htmlPages.has(path) && sitemap.includes(new URL(path, config.site).href), path);
+      assert.ok(htmlPages.get('/posts/categories/news/').text.includes('Synthetic post category introduction'));
+      assert.deepEqual(htmlPages.get('/posts/categories/news/').tags.filter(tag => tag.attrs.rel === 'alternate').map(tag => new URL(tag.attrs.href).pathname),
+        ['/posts/categories/news/', '/de/posts/categories/news/', '/posts/categories/news/']);
+      assert.equal(htmlPages.get('/posts/categories/guides/').tags.find(tag => tag.attrs.name === 'robots').attrs.content, 'noindex, follow');
+      assert.ok(!sitemap.includes('/posts/categories/guides/') && !htmlPages.has('/de/posts/categories/guides/'));
+      assert.ok(!sitemap.includes('/posts/tags/'), 'tag archives are not in the sitemap');
+      for (const path of ['/posts/tags/Packaging/', '/posts/tags/Pool%20care/', '/de/posts/tags/Verpackung/']) {
+        assert.ok(htmlPages.has(path), `${path} generated`);
+        assert.ok(!htmlPages.get(path).tags.some(tag => tag.attrs.rel === 'canonical' || tag.attrs.rel === 'alternate'));
+      }
+      const news = htmlPages.get('/posts/sample-news/').tags.filter(tag => tag.name === 'a').map(tag => tag.attrs.href);
+      assert.ok(news.includes('/posts/tags/Packaging/') && news.includes('/posts/tags/Pool%20care/') && news.includes('/posts/categories/news/'));
+      assert.ok(htmlPages.get('/de/posts/sample-news/').tags.some(tag => tag.name === 'a' && tag.attrs.href === '/de/posts/tags/Verpackung/'));
+    }
+    if (variant === 'markdown') {
+      const sitemap = await readFile(join(work, 'dist/sitemap.xml'), 'utf8');
+      for (const path of ['/products/page/2/', '/products/categories/components/', '/products/categories/components/page/2/', '/de/products/categories/bauteile/']) {
+        assert.ok(htmlPages.has(path) && sitemap.includes(new URL(path, config.site).href), `${path} generated and listed`);
+      }
+      assert.ok(!htmlPages.has('/de/products/page/2/') && !htmlPages.has('/de/products/categories/bauteile/page/2/'));
+      const listLinks = path => htmlPages.get(path).tags.filter(tag => tag.name === 'a').map(tag => tag.attrs.href);
+      assert.ok(listLinks('/products/').includes('/products/page/2/') && listLinks('/products/').includes('/products/categories/components/'));
+      assert.ok(listLinks('/products/page/2/').includes('/products/'), 'page 2 links back to the list root');
+      assert.ok(htmlPages.get('/products/categories/components/').text.includes('introduction'));
+      const titleOf = path => htmlPages.get(path).graph.find(node => node['@type'] === 'WebPage').name;
+      assert.equal(titleOf('/products/page/2/'), 'Products — Page 2');
+      const hreflangOf = path => htmlPages.get(path).tags.filter(tag => tag.attrs.rel === 'alternate').map(tag => new URL(tag.attrs.href).pathname);
+      assert.deepEqual(hreflangOf('/products/categories/components/'), ['/products/categories/components/', '/de/products/categories/bauteile/', '/products/categories/components/']);
+      assert.ok(!hreflangOf('/products/page/2/').some(path => path.startsWith('/de/')), 'page n declares only its own language');
+      // Posts: list paging, category archive (paged), tag archive; same rules as products.
+      for (const path of ['/posts/page/2/', '/posts/categories/guides/', '/posts/categories/guides/page/2/', '/de/posts/categories/leitfaeden/']) {
+        assert.ok(htmlPages.has(path) && sitemap.includes(new URL(path, config.site).href), `${path} generated and listed`);
+      }
+      assert.ok(!htmlPages.has('/de/posts/page/2/'));
+      assert.equal(titleOf('/posts/page/2/'), 'Articles — Page 2');
+      assert.ok(listLinks('/posts/').includes('/posts/page/2/') && listLinks('/posts/').includes('/posts/categories/guides/'));
+      assert.ok(htmlPages.get('/posts/categories/guides/').text.includes('introduction'));
+      assert.deepEqual(hreflangOf('/posts/categories/guides/'), ['/posts/categories/guides/', '/de/posts/categories/leitfaeden/', '/posts/categories/guides/']);
+      for (const path of ['/posts/tags/Pumps/', '/de/posts/tags/Pumpen/']) assert.ok(htmlPages.has(path) && !sitemap.includes(path), path);
+      assert.ok(listLinks('/posts/local-guide/').includes('/posts/tags/Pumps/'));
+    }
     const index = await readFile(join(work, 'dist/index.html'), 'utf8');
     const contact = await readFile(join(work, 'dist/contact/index.html'), 'utf8');
     const ids = new Set(), remoteScripts = [];
@@ -241,19 +362,19 @@ globalThis.fetch = async input => {
     assert.equal(ids.has('export-consent-options'), variant !== 'consent-off');
     assert.ok(remoteScripts.every(src => !src.includes('google')));
     assert.equal(contact.includes('id="inquiry-form"'), variant.startsWith('inquiry-') || isMultilingual);
-    assert.equal(index.includes('href="/articles/"'), ['rxcms', 'wordpress', 'markdown'].includes(variant), 'Articles is linked only when posts exist');
+    assert.equal(index.includes('href="/posts/"'), ['rxcms', 'wordpress', 'markdown'].includes(variant), 'The posts section is linked only when posts exist');
     if (variant === 'rxcms') {
-      const en = '/articles/sample-news/', de = '/de/articles/sample-news/';
+      const en = '/posts/sample-news/', de = '/de/posts/sample-news/';
       const hreflang = path => htmlPages.get(path).tags.filter(tag => tag.name === 'link' && tag.attrs.rel === 'alternate').map(tag => tag.attrs.hreflang);
       assert.deepEqual(hreflang(en), ['en', 'de', 'x-default']); assert.deepEqual(hreflang(de), ['en', 'de', 'x-default']);
       assert.ok(!hreflang('/products/sample-pump/').includes('de'), 'no German product, no de alternate');
-      assert.ok(!htmlPages.has('/de/products/sample-pump/') && !htmlPages.has('/de/articles/undated-news/'));
-      const enArticle = await readFile(join(work, 'dist/articles/sample-news/index.html'), 'utf8');
+      assert.ok(!htmlPages.has('/de/products/sample-pump/') && !htmlPages.has('/de/posts/undated-news/'));
+      const enArticle = await readFile(join(work, 'dist/posts/sample-news/index.html'), 'utf8');
       assert.ok(enArticle.includes('href="/authors/12/"') && enArticle.includes('>Packaging<') && enArticle.includes('src="https://media.example.com/cover.webp"'));
-      assert.ok((await readFile(join(work, 'dist/de/articles/sample-news/index.html'), 'utf8')).includes('>Verpackung<'));
+      assert.ok((await readFile(join(work, 'dist/de/posts/sample-news/index.html'), 'utf8')).includes('>Verpackung<'));
       assert.ok(htmlPages.has('/authors/12/') && !htmlPages.has('/authors/13/') && !htmlPages.has('/de/authors/12/'));
       assert.ok(enArticle.includes('<figure class="cta" data-cta="inquiry">') && enArticle.includes('href="/contact/">Request a quote'));
-      assert.ok((await readFile(join(work, 'dist/de/articles/sample-news/index.html'), 'utf8')).includes('href="/de/contact/">Angebot anfordern'), 'card links to this language');
+      assert.ok((await readFile(join(work, 'dist/de/posts/sample-news/index.html'), 'utf8')).includes('href="/de/contact/">Angebot anfordern'), 'card links to this language');
       assert.ok(enArticle.includes('data-hls'), 'HLS video kept and marked for the loader');
       const pump = htmlPages.get('/products/sample-pump/');
       assert.deepEqual(pump.graph.find(node => node['@type'] === 'FAQPage').mainEntity.map(q => q.name), ['Minimum order?', 'Second question?']);
@@ -262,12 +383,12 @@ globalThis.fetch = async input => {
       assert.equal(htmlPages.get('/authors/12/').graph.find(node => node['@type'] === 'ProfilePage').mainEntity.jobTitle, 'Export manager');
       assert.ok((await readFile(join(work, 'dist/sitemap.xml'), 'utf8')).includes('/authors/12/'));
       assert.ok(files.includes(join(work, 'dist/products/sample-pump/index.html')));
-      assert.ok(files.includes(join(work, 'dist/articles/sample-news/index.html')));
+      assert.ok(files.includes(join(work, 'dist/posts/sample-news/index.html')));
       assert.ok(!files.includes(join(work, 'dist/products/sample-component/index.html')));
       assert.ok((await readFile(join(work, 'dist/sitemap.xml'), 'utf8')).includes('/products/sample-pump/'));
     }
     if (variant === 'wordpress') {
-      const article = await readFile(join(work, 'dist/articles/sample-news/index.html'), 'utf8');
+      const article = await readFile(join(work, 'dist/posts/sample-news/index.html'), 'utf8');
       assert.ok(article.includes('Pumps &amp; valves'));
       assert.ok(!article.includes('onclick='));
       assert.ok(!files.some(path => path.includes('protected-news')));
@@ -290,7 +411,7 @@ globalThis.fetch = async input => {
           assert.ok(htmlPages.has(targetPath), `Alternate must exist: ${link.href}`);
           if (link.hreflang !== 'x-default') assert.deepEqual(alternates(targetPath), alternates(path), 'Alternates must be reciprocal');
         }
-        const noindex = path === '/404.html' || (variant !== 'markdown' && path.endsWith('/articles/'));
+        const noindex = path === '/404.html' || path.includes('/posts/tags/') || (variant !== 'markdown' && path.endsWith('/posts/'));
         assert.equal(page.tags.some(tag => tag.attrs.rel === 'canonical'), !noindex);
         assert.equal(page.tags.find(tag => tag.attrs.name === 'robots').attrs.content, noindex ? 'noindex, follow' : 'index, follow');
         if (noindex) assert.deepEqual(alternates(path), []);
@@ -305,15 +426,15 @@ globalThis.fetch = async input => {
       assert.ok(htmlPages.get('/de/').text.includes('Katalog ansehen'));
       assert.ok(htmlPages.get('/de/contact/').text.includes('Anfrage senden'));
       assert.ok(htmlPages.get('/de/privacy-policy/').text.includes('Datenschutz und Cookies'));
-      if (variant !== 'markdown') assert.ok(htmlPages.get('/de/articles/').text.includes('noch keine Artikel'));
+      if (variant !== 'markdown') assert.ok(htmlPages.get('/de/posts/').text.includes('noch keine Artikel'));
       else {
-        const enArticle = '/articles/local-guide/', deArticle = '/de/articles/ratgeber-f%C3%BCr-pumpen/';
+        const enArticle = '/posts/local-guide/', deArticle = '/de/posts/ratgeber-f%C3%BCr-pumpen/';
         for (const path of ['/', '/products/', enProduct, enArticle]) {
           assert.ok(htmlPages.get(path).tags.some(tag => tag.name === 'img' && tag.attrs.src.endsWith('.svg')), `${path}: Markdown SVG icon must render as SVG`);
         }
         assert.deepEqual(alternates(enArticle), alternates(deArticle));
         assert.deepEqual(alternates(enArticle).map(link => link.href), [enArticle, deArticle, enArticle].map(path => new URL(path, config.site).href));
-        for (const path of [enArticle, deArticle, '/articles/undated-guide/']) {
+        for (const path of [enArticle, deArticle, '/posts/undated-guide/']) {
           const articlePage = htmlPages.get(path);
           assert.ok(articlePage.graph.some(node => node['@type'] === 'Article'));
           assert.ok(articlePage.tags.some(tag => tag.name === 'strong'));
@@ -326,7 +447,7 @@ globalThis.fetch = async input => {
         }
         // Per-page share fields and a finished SEO title; a translated page links to its own language where one exists.
         const metaOf = (path, key) => htmlPages.get(path).tags.find(tag => tag.name === 'meta' && tag.attrs.property === key)?.attrs.content;
-        const enHtml = await readFile(join(work, 'dist/articles/local-guide/index.html'), 'utf8');
+        const enHtml = await readFile(join(work, 'dist/posts/local-guide/index.html'), 'utf8');
         assert.ok(enHtml.includes('<title>Finished SEO title</title>'), 'seoTitle is used verbatim');
         assert.equal(metaOf(enArticle, 'og:title'), 'Share title');
         assert.equal(metaOf(enArticle, 'og:description'), 'Share description.');
@@ -336,18 +457,18 @@ globalThis.fetch = async input => {
         assert.equal(htmlPages.get(enArticle).graph.find(node => node['@type'] === 'Article').dateModified, '2026-01-05T00:00:00.000Z');
         const bodyLinks = path => { const tags = htmlPages.get(path).tags, start = tags.findIndex(tag => 'data-content-body' in tag.attrs);
           return tags.slice(start).filter(tag => tag.name === 'a').slice(0, 4).map(tag => tag.attrs.href); };
-        assert.deepEqual(bodyLinks(enArticle), ['/articles/local-guide/#part', '/articles/undated-guide/', '/contact/', '/files/sheet.pdf']);
-        assert.deepEqual(bodyLinks(deArticle), [`${deArticle}#part`, '/articles/undated-guide/', '/de/contact/', '/files/sheet.pdf']);
-        assert.ok(!htmlPages.has('/de/articles/undated-guide/'));
-        const bodyImage = htmlPages.get('/articles/undated-guide/');
+        assert.deepEqual(bodyLinks(enArticle), ['/posts/local-guide/#part', '/posts/undated-guide/', '/contact/', '/files/sheet.pdf']);
+        assert.deepEqual(bodyLinks(deArticle), [`${deArticle}#part`, '/posts/undated-guide/', '/de/contact/', '/files/sheet.pdf']);
+        assert.ok(!htmlPages.has('/de/posts/undated-guide/'));
+        const bodyImage = htmlPages.get('/posts/undated-guide/');
         assert.equal(bodyImage.tags.filter(tag => tag.name === 'img' && tag.attrs.src.includes('/sample-component.')).length, 1, 'image shown once');
         assert.ok(bodyImage.graph.find(node => node['@type'] === 'Article').image?.length, 'still the structured-data image');
         const deSample = [...htmlPages.keys()].find(path => path.startsWith('/de/products/muster'));
         assert.ok(htmlPages.get(deSample).tags.some(tag => tag.name === 'a' && tag.attrs.href === deSample), 'related product resolved by key to this language');
-        assert.ok(!alternates('/articles/undated-guide/').some(link => link.hreflang === 'de'));
-        assert.deepEqual(htmlPages.get('/articles/undated-guide/').switchLinks.map(link => link.href), ['/articles/undated-guide/', '/de/']);
+        assert.ok(!alternates('/posts/undated-guide/').some(link => link.hreflang === 'de'));
+        assert.deepEqual(htmlPages.get('/posts/undated-guide/').switchLinks.map(link => link.href), ['/posts/undated-guide/', '/de/']);
         assert.equal(htmlPages.get('/products/sample-component/').tags.filter(tag => tag.name === 'img').length, 2);
-        assert.ok(htmlPages.get('/de/articles/').text.includes('Lokaler Ratgeber'));
+        assert.ok(htmlPages.get('/de/posts/').text.includes('Lokaler Ratgeber'));
       }
       const deForm = htmlPages.get('/de/contact/').tags.find(tag => tag.attrs.id === 'inquiry-form');
       assert.equal(JSON.parse(deForm.attrs['data-messages']).submitting, 'Wird gesendet…');
@@ -359,7 +480,7 @@ globalThis.fetch = async input => {
       assert.ok(cookieOptions('/de/').language.translations.de.consentModal.footer.includes('/de/privacy-policy/'));
       const locations = []; let inLoc = false;
       new Parser({ onopentag(name) { inLoc = name === 'loc'; }, ontext(text) { if (inLoc) locations.push(text); }, onclosetag() { inLoc = false; } }, { xmlMode: true }).end(await readFile(join(work, 'dist/sitemap.xml'), 'utf8'));
-      const expectedPaths = [...htmlPages.keys()].filter(path => path !== '/404.html' && (variant === 'markdown' || !path.endsWith('/articles/')));
+      const expectedPaths = [...htmlPages.keys()].filter(path => path !== '/404.html' && !path.includes('/posts/tags/') && (variant === 'markdown' || !path.endsWith('/posts/')));
       assert.deepEqual(locations.sort(), expectedPaths.map(path => new URL(path, config.site).href).sort());
     }
     if (variant === 'inquiry-cloudflare') assert.deepEqual(JSON.parse(await readFile(join(work, 'dist/_routes.json'))).include, ['/api/inquiry']);
@@ -399,6 +520,9 @@ globalThis.fetch = async input => {
     { name: 'missing-image', collection: 'products', data: { ...good, images: [{ src: '../../../assets/products/missing.png', alt: 'Missing image' }] }, message: 'missing.png' },
     { name: 'duplicate-key', collection: 'products', data: { ...good, key: 'sample-component' }, message: 'duplicate translation key' },
     { name: 'duplicate-slug', collection: 'products', data: { ...good, slug: 'sample-component' }, message: 'duplicate slug' },
+    { name: 'unknown-category', collection: 'products', data: { ...good, category: 'no-such-category' }, message: 'category "no-such-category"' },
+    { name: 'unknown-post-category', collection: 'articles', data: { ...good, category: 'no-such-category' }, message: 'src/content/post-categories/en/' },
+    { name: 'uppercase-slug', collection: 'products', data: { ...good, slug: 'Upper-Case' }, message: 'lowercase' },
     { name: 'unquoted-date', collection: 'articles', raw: ['---', 'key: unquoted-date', 'slug: unquoted-date', 'title: Fixture', 'description: Example only.', 'publishedAt: 2026-02-30', '---', '', 'Body', ''].join(String.fromCharCode(10)), message: 'publishedAt' },
   ];
   for (const failure of failures) {

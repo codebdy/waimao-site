@@ -1,0 +1,40 @@
+---
+// /search/ (and /<locale>/search/ via [locale]/[...path].astro): a prerendered noindex shell, generated only when
+// site.config.mjs search.provider is 'rxcms'. The generated Cloudflare Pages Function (functions/search/…) serves
+// /search/?q=… on demand: it loads this shell and fills in RXCMS search results (src/lib/search.mjs).
+// Without the function (astro dev / preview) the page shows the form and the hint only.
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import Container from '../../components/Container.astro';
+import { pageRoutes, searchEnabled, searchPath, cmsLocale, productListPath, contactPath } from '../../data/catalog';
+import { i18n } from '../../i18n/config.mjs';
+import { useUi } from '../../i18n/ui.mjs';
+import { SEARCH_MAX_LENGTH } from '../../lib/search.mjs';
+export const prerender = true;
+export function getStaticPaths() {
+  return searchEnabled ? [{ params: { rest: undefined } }] : [];
+}
+interface Props { locale?: string; }
+const { locale = i18n.defaultLocale } = Astro.props;
+const t = useUi(locale);
+// Data for the search function: which result links exist in this language, and the texts it writes.
+const data = {
+  cmsLocale: cmsLocale(locale),
+  prefix: locale === i18n.defaultLocale ? '' : `/${locale}`,
+  pages: pageRoutes.filter(page => page.locale === locale && page.kind !== 'search').map(page => page.path),
+  productsHref: productListPath(locale), contactHref: contactPath(locale),
+  text: { results: t.search.results, none: t.search.none, products: t.search.products, unavailable: t.search.unavailable,
+    contact: t.search.contact, product: t.search.product, category: t.search.category, article: t.search.article, postCategory: t.search.postCategory },
+};
+---
+<SiteLayout locale={locale} title={t.search.title} description={t.search.description} noindex>
+  <PageHeader title={t.search.title}>
+    <form action={searchPath(locale)} method="get" role="search" class="mt-6 flex flex-wrap gap-3">
+      <label class="w-full" for="site-search-query">{t.search.label}</label>
+      <input id="site-search-query" name="q" type="search" maxlength={SEARCH_MAX_LENGTH} required placeholder={t.search.placeholder} class="min-w-0 flex-1 rounded border px-3 py-2" />
+      <button type="submit" class="button">{t.search.button}</button>
+    </form>
+  </PageHeader>
+  <Container class="section"><div id="search-results" aria-live="polite"><p data-search-placeholder>{t.search.hint}</p></div></Container>
+  <script type="application/json" id="search-data" set:html={JSON.stringify(data).replaceAll('<', '\\u003c')} />
+</SiteLayout>

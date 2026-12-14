@@ -1,0 +1,73 @@
+---
+// Post list, post category archive and tag archive view. URLs (src/lib/paths.mjs): /posts/, /posts/page/<n>/,
+// /posts/categories/<slug>/(page/<n>/), /posts/tags/<name>/(page/<n>/) (n >= 2), with /<locale>/ for other languages.
+// Routes: this file (/posts/), posts/page/[page].astro, posts/categories/[slug]/[...page].astro,
+// posts/tags/[name]/[...page].astro, [locale]/[...path].astro. The visible section name comes from src/i18n/ui.mjs.
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import Container from '../../components/Container.astro';
+import ContentBody from '../../components/ContentBody.astro';
+import { pageRoutes, categoryMenu, postListPath, postPath, homePath, type PageRoute } from '../../data/catalog';
+import { i18n } from '../../i18n/config.mjs';
+import { useUi } from '../../i18n/ui.mjs';
+import { canonicalUrl } from '../../lib/seo.mjs';
+import settings from '../../../site.config.mjs';
+import { render } from 'astro:content';
+export const prerender = true;
+interface Props { locale?: string; route?: PageRoute; }
+const { locale = i18n.defaultLocale } = Astro.props;
+const route = Astro.props.route ?? pageRoutes.find(page => page.kind === 'posts' && page.locale === locale && page.list?.page === 1)!;
+const { page, pages, posts, category, tag, listPath } = route.list!;
+const t = useUi(locale);
+const pageLabel = t.products.page.replace('{n}', String(page));
+// Page n >= 2 gets its page number in title and description so it never duplicates page 1.
+const paged = (text: string) => page === 1 ? text : `${text} — ${pageLabel}`;
+const tagHeading = tag ? t.articles.tag.replace('{name}', tag) : undefined;
+const heading = category?.title ?? tagHeading ?? t.articles.title;
+const title = paged(category ? (category.seoTitle || category.title) : tagHeading ?? t.articles.title);
+const description = paged(category ? (category.seoDescription || category.description || t.articles.description)
+  : tag ? t.articles.tagDescription.replace('{name}', tag) : t.articles.description);
+const menu = categoryMenu(locale, 'post-category');
+const url = canonicalUrl(route.path, settings.site);
+// Visible breadcrumb and BreadcrumbList match; the current page is last and not linked.
+const crumbs: { name: string; href?: string }[] = [
+  { name: t.nav.home, href: homePath(locale) },
+  ...(category || tag || page > 1 ? [{ name: t.nav.articles, href: postListPath(locale) }] : []),
+  ...((category || tag) && page > 1 ? [{ name: heading, href: listPath(1) }] : []),
+  { name: page > 1 ? pageLabel : heading },
+];
+const schema = [
+  { '@type': 'CollectionPage', '@id': `${url}#collection`, url, name: title, mainEntity: { '@type': 'ItemList',
+    itemListElement: posts.map((post, index) => ({ '@type': 'ListItem', position: index + 1, name: post.title,
+      url: canonicalUrl(postPath(post.slug, locale), settings.site) })) } },
+  { '@type': 'BreadcrumbList', '@id': `${url}#breadcrumb`, itemListElement: crumbs.map((crumb, index) => ({ '@type': 'ListItem',
+    position: index + 1, name: crumb.name, item: crumb.href ? canonicalUrl(crumb.href, settings.site) : url })) },
+];
+const numbers = Array.from({ length: pages }, (_, index) => index + 1);
+// Category introduction on page 1 only: local Markdown body or RXCMS category content.
+const Intro = page === 1 && category?.localEntry ? (await render(category.localEntry)).Content : null;
+---
+<SiteLayout locale={locale} title={title} fullTitle={category?.localEntry && page === 1 ? category.seoTitle : undefined} description={description} schema={schema} noindex={route.noindex}>
+  <PageHeader title={heading} description={page === 1 && category ? category.description : undefined}>
+    <nav aria-label={t.products.breadcrumb} class="mt-6 text-sm text-muted"><ol class="flex flex-wrap gap-2">
+      {crumbs.map((crumb, index) => <li>{index > 0 && <span aria-hidden="true">› </span>}{crumb.href ? <a class="underline" href={crumb.href}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</li>)}
+    </ol></nav>
+  </PageHeader>
+  {menu.length > 0 && <Container class="pt-8"><nav aria-label={t.articles.categories}><ul class="flex flex-wrap gap-4">
+    <li><a class="underline" href={postListPath(locale)} aria-current={!category && !tag ? 'page' : undefined}>{t.articles.all}</a></li>
+    {menu.map(item => <li><a class="underline" href={item.path} aria-current={item.list!.category?.slug === category?.slug ? 'page' : undefined}>{item.list!.category!.title}</a></li>)}
+  </ul></nav></Container>}
+  <Container class="section space-y-6">
+    {posts.length ? posts.map(post => <article class="flex flex-col gap-4 sm:flex-row">
+      {post.cover && <img src={post.cover.url} alt={post.cover.alt} class="h-auto w-full rounded-lg sm:w-56" loading="lazy" decoding="async" />}
+      <div><h2 class="text-xl font-semibold"><a class="underline" href={postPath(post.slug, locale)}>{post.title}</a></h2><p>{post.description}</p></div>
+    </article>) : <p>{t.articles.empty}</p>}
+  </Container>
+  {pages > 1 && <Container class="pb-12"><nav aria-label={t.articles.pagination}><ul class="flex flex-wrap items-center gap-4">
+    {page > 1 && <li><a class="underline" rel="prev" href={listPath(page - 1)}>{t.products.previous}</a></li>}
+    {numbers.map(n => <li>{n === page ? <span aria-current="page">{n}</span> : <a class="underline" href={listPath(n)} aria-label={t.products.page.replace('{n}', String(n))}>{n}</a>}</li>)}
+    {page < pages && <li><a class="underline" rel="next" href={listPath(page + 1)}>{t.products.next}</a></li>}
+  </ul></nav></Container>}
+  {Intro && <Container class="pb-12"><ContentBody class="content-body" locale={locale}><Intro /></ContentBody></Container>}
+  {page === 1 && !Intro && category?.contentHtml && <Container class="pb-12"><div class="content-body" set:html={category.contentHtml} /></Container>}
+</SiteLayout>

@@ -1,18 +1,67 @@
 ---
+// Product list and category archive view. URLs (src/lib/paths.mjs): /products/, /products/page/<n>/,
+// /products/categories/<slug>/, /products/categories/<slug>/page/<n>/ (n >= 2), with /<locale>/ for other languages.
+// Routes: this file (/products/), products/page/[page].astro, products/categories/[slug]/[...page].astro, [locale]/[...path].astro.
 import SiteLayout from '../../layouts/SiteLayout.astro';
 import PageHeader from '../../components/PageHeader.astro';
 import Container from '../../components/Container.astro';
 import ProductCard from '../../components/ProductCard.astro';
-import { getCatalog } from '../../data/catalog';
+import ContentBody from '../../components/ContentBody.astro';
+import { pageRoutes, categoryMenu, productListPath, productPath, homePath, type PageRoute } from '../../data/catalog';
 import { i18n } from '../../i18n/config.mjs';
 import { useUi } from '../../i18n/ui.mjs';
-interface Props { locale?: string; }
+import { canonicalUrl } from '../../lib/seo.mjs';
+import settings from '../../../site.config.mjs';
+import { render } from 'astro:content';
+export const prerender = true;
+interface Props { locale?: string; route?: PageRoute; }
 const { locale = i18n.defaultLocale } = Astro.props;
+const route = Astro.props.route ?? pageRoutes.find(page => page.kind === 'products' && page.locale === locale && page.list?.page === 1)!;
+const { page, pages, products, category, listPath } = route.list!;
 const t = useUi(locale);
-const { products } = getCatalog(locale);
 const firstImage = products.findIndex(product => product.images?.length);
+const pageLabel = t.products.page.replace('{n}', String(page));
+// Page n >= 2 gets its page number in title and description so it never duplicates page 1.
+const paged = (text: string) => page === 1 ? text : `${text} — ${pageLabel}`;
+const heading = category?.title ?? t.products.title;
+const title = paged(category ? (category.seoTitle || category.title) : t.products.title);
+const description = paged(category ? (category.seoDescription || category.description || t.products.description) : t.products.description);
+const menu = categoryMenu(locale);
+const url = canonicalUrl(route.path, settings.site);
+// Visible breadcrumb and BreadcrumbList match; the current page is last and not linked.
+const crumbs: { name: string; href?: string }[] = [
+  { name: t.nav.home, href: homePath(locale) },
+  ...(category || page > 1 ? [{ name: t.nav.products, href: productListPath(locale) }] : []),
+  ...(category && page > 1 ? [{ name: category.title, href: listPath(1) }] : []),
+  { name: page > 1 ? pageLabel : heading },
+];
+const schema = [
+  { '@type': 'CollectionPage', '@id': `${url}#collection`, url, name: title, mainEntity: { '@type': 'ItemList',
+    itemListElement: products.map((product, index) => ({ '@type': 'ListItem', position: index + 1, name: product.title,
+      url: canonicalUrl(productPath(product.slug, locale), settings.site) })) } },
+  { '@type': 'BreadcrumbList', '@id': `${url}#breadcrumb`, itemListElement: crumbs.map((crumb, index) => ({ '@type': 'ListItem',
+    position: index + 1, name: crumb.name, item: crumb.href ? canonicalUrl(crumb.href, settings.site) : url })) },
+];
+const numbers = Array.from({ length: pages }, (_, index) => index + 1);
+// Category introduction on page 1 only: local Markdown body or RXCMS category content.
+const Intro = page === 1 && category?.localEntry ? (await render(category.localEntry)).Content : null;
 ---
-<SiteLayout locale={locale} title={t.products.title} description={t.products.description}>
-  <PageHeader title={t.products.title} description={t.products.intro} />
+<SiteLayout locale={locale} title={title} fullTitle={category?.localEntry && page === 1 ? category.seoTitle : undefined} description={description} schema={schema} noindex={route.noindex}>
+  <PageHeader title={heading} description={page === 1 ? (category ? category.description : t.products.intro) : undefined}>
+    <nav aria-label={t.products.breadcrumb} class="mt-6 text-sm text-muted"><ol class="flex flex-wrap gap-2">
+      {crumbs.map((crumb, index) => <li>{index > 0 && <span aria-hidden="true">› </span>}{crumb.href ? <a class="underline" href={crumb.href}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</li>)}
+    </ol></nav>
+  </PageHeader>
+  {menu.length > 0 && <Container class="pt-8"><nav aria-label={t.products.categories}><ul class="flex flex-wrap gap-4">
+    <li><a class="underline" href={productListPath(locale)} aria-current={!category ? 'page' : undefined}>{t.products.all}</a></li>
+    {menu.map(item => <li><a class="underline" href={item.path} aria-current={item.list!.category?.slug === category?.slug ? 'page' : undefined}>{item.list!.category!.title}</a></li>)}
+  </ul></nav></Container>}
   <section class="section" aria-label={t.products.catalog}><Container class="grid gap-6 md:grid-cols-2">{products.map((product, index) => <ProductCard product={product} locale={locale} priority={index === firstImage} />)}</Container></section>
+  {pages > 1 && <Container class="pb-12"><nav aria-label={t.products.pagination}><ul class="flex flex-wrap items-center gap-4">
+    {page > 1 && <li><a class="underline" rel="prev" href={listPath(page - 1)}>{t.products.previous}</a></li>}
+    {numbers.map(n => <li>{n === page ? <span aria-current="page">{n}</span> : <a class="underline" href={listPath(n)} aria-label={t.products.page.replace('{n}', String(n))}>{n}</a>}</li>)}
+    {page < pages && <li><a class="underline" rel="next" href={listPath(page + 1)}>{t.products.next}</a></li>}
+  </ul></nav></Container>}
+  {Intro && <Container class="pb-12"><ContentBody class="content-body" locale={locale}><Intro /></ContentBody></Container>}
+  {page === 1 && !Intro && category?.contentHtml && <Container class="pb-12"><div class="content-body" set:html={category.contentHtml} /></Container>}
 </SiteLayout>

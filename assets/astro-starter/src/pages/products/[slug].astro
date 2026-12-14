@@ -3,9 +3,8 @@ import SiteLayout from '../../layouts/SiteLayout.astro';
 import PageHeader from '../../components/PageHeader.astro';
 import Container from '../../components/Container.astro';
 import HlsVideo from '../../components/HlsVideo.astro';
-import { products, getCatalog, productPath, type Product } from '../../data/catalog';
+import { products, getCatalog, productPath, productListPath, productCategoryPath, homePath, contactPath, type Product } from '../../data/catalog';
 import { i18n } from '../../i18n/config.mjs';
-import { localePath } from '../../i18n/urls.mjs';
 import { useUi } from '../../i18n/ui.mjs';
 import { canonicalUrl } from '../../lib/seo.mjs';
 import settings from '../../../site.config.mjs';
@@ -38,6 +37,15 @@ const shownImages = notInBody(localImages, product.localEntry?.body);
 const optimized = await Promise.all(localImages.map(image => getImage({ src: image.src, width: Math.min(960, image.src.width), format: image.src.format === 'svg' ? 'svg' : 'webp', quality: 80 })));
 const images = [...optimized.map(image => canonicalUrl(image.src, settings.site)), ...(product.media?.filter(media => media.type === 'image').map(media => media.url) ?? [])];
 const Content = product.localEntry ? (await render(product.localEntry)).Content : null;
+// Breadcrumb: Home › Products › Category (only when this language generates that category's archive) › Product.
+const categoryHref = productCategoryPath(product.category?.slug, locale);
+const categoryName = getCatalog(locale).productCategories?.find(item => item.slug === product.category?.slug)?.title ?? product.category?.name;
+const crumbs: { name: string; href?: string }[] = [
+  { name: t.nav.home, href: homePath(locale) },
+  { name: t.nav.products, href: productListPath(locale) },
+  ...(categoryHref && categoryName ? [{ name: categoryName, href: categoryHref }] : []),
+  { name: product.title },
+];
 const schema = [
   { '@type': 'Product', '@id': `${url}#product`, url, name: product.title, description: product.description,
     mainEntityOfPage: { '@id': `${url}#webpage` }, ...(images.length ? { image: images } : {}),
@@ -45,15 +53,16 @@ const schema = [
   // FAQPage mirrors exactly the questions shown on this page (kingnod-v2: visible Q&A only).
   ...(product.faqs?.length ? [{ '@type': 'FAQPage', '@id': `${url}#faq`, url, mainEntity: product.faqs.map(q => ({
     '@type': 'Question', name: q.question, acceptedAnswer: { '@type': 'Answer', text: q.answer } })) }] : []),
-  { '@type': 'BreadcrumbList', '@id': `${url}#breadcrumb`, itemListElement: [
-    { '@type': 'ListItem', position: 1, name: t.nav.home, item: canonicalUrl(localePath('/', locale), settings.site) },
-    { '@type': 'ListItem', position: 2, name: t.nav.products, item: canonicalUrl(localePath('/products/', locale), settings.site) },
-    { '@type': 'ListItem', position: 3, name: product.title, item: url },
-  ] },
+  { '@type': 'BreadcrumbList', '@id': `${url}#breadcrumb`, itemListElement: crumbs.map((crumb, index) => ({ '@type': 'ListItem',
+    position: index + 1, name: crumb.name, item: crumb.href ? canonicalUrl(crumb.href, settings.site) : url })) },
 ];
 ---
 <SiteLayout locale={locale} title={product.seoTitle || product.title} fullTitle={product.localEntry ? product.seoTitle : undefined} share={product.localEntry ? await localShare(product, settings.site) : undefined} description={product.seoDescription || product.description} schema={schema} noindex={product.noindex}>
-  <PageHeader title={product.title} description={product.description} />
+  <PageHeader title={product.title} description={product.description}>
+    <nav aria-label={t.products.breadcrumb} class="mt-6 text-sm text-muted"><ol class="flex flex-wrap gap-2">
+      {crumbs.map((crumb, index) => <li>{index > 0 && <span aria-hidden="true">› </span>}{crumb.href ? <a class="underline" href={crumb.href}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</li>)}
+    </ol></nav>
+  </PageHeader>
   <section class="section">
     <Container>
       {shownImages.map((image, index) => <Image src={image.src} alt={image.alt} format={image.src.format === 'svg' ? 'svg' : 'webp'} quality={80}
@@ -73,7 +82,7 @@ const schema = [
       {product.contentHtml?.includes('data-hls') && <HlsVideo />}
       {product.attachments?.map(media => <p class="mt-4"><a class="underline" href={media.url}>{media.alt || media.name || t.products.download}</a></p>)}
       {product.relatedSlugs?.map(relatedOf).filter(Boolean).map(related => <p class="mt-4"><a class="underline" href={productPath(related!.slug, locale)}>{related!.title}</a></p>)}
-      <a class="button mt-8" href={localePath('/contact/', locale)}>{t.products.discuss}</a>
+      <a class="button mt-8" href={contactPath(locale)}>{t.products.discuss}</a>
     </Container>
   </section>
 </SiteLayout>

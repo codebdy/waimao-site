@@ -30,7 +30,7 @@ content.source、output、deployTarget、inquiry.provider 四项独立。RXCMS �
 
 ## 网站与内容配置
 
-编辑 site.config.mjs 中已有字段：site 为实际正式根网址，name、description、language、email 为真实资料。当前只支持根域部署；子目录部署需另改链接、base 和 canonical。整站收录开关只有一处：`src/pages/robots.txt.ts` 里的 `allowIndexing`，默认 false（robots.txt 输出 `Disallow: /`，不让搜索引擎抓取演示内容）。补齐真实内容和隐私页、正式域名可访问后改成 true，robots.txt 才放行并列出 sitemap。它不是访问保护。个别页面不想被收录（404、空文章列表、CMS 里标了 noindex 的条目）由页面自己输出 noindex，与这个开关无关。
+编辑 site.config.mjs 中已有字段：site 为实际正式根网址，name、description、language、email 为真实资料。当前只支持根域部署；子目录部署需另改链接、base 和 canonical。整站收录开关只有一处：`src/pages/robots.txt.ts` 里的 `allowIndexing`，默认 false（robots.txt 输出 `Disallow: /`，不让搜索引擎抓取演示内容）。补齐真实内容和隐私页、正式域名可访问后改成 true，robots.txt 才放行并列出 sitemap。它不是访问保护。个别页面不想被收录（404、空文章列表、CMS 里标了 noindex 的条目）由页面自己输出 noindex，与这个开关无关；某个分类页不想被收录而 CMS 里暂时设不了时，把它的 slug 写进 site.config.mjs 的 `noindexCategories`（按产品分类 products、文章分类 posts 分开写）。
 
 `public/favicon.svg` 是中性的占位小图标，上线前须替换成客户自己的图标。可选 `ogImage` 默认为空；需要社交分享图时，填 public 下的路径（例如 `/share.jpg`，不写 public 前缀）或完整 HTTPS 图片地址。路径会按 `site` 域名生成绝对地址；不填就不输出 og:image 或大图卡片标签，没有默认分享图。文章和产品详情包含面包屑结构化数据；文章只使用已有发布日期，产品只使用已有图片，不编造作者、价格或评价。
 
@@ -41,7 +41,7 @@ content: { source: 'local', locale: 'en' },
 inquiry: { provider: 'none', turnstileSiteKey: '' },
 ```
 
-本地产品与文章用 Markdown 管理，分别放在 src/content/products/ 和 src/content/articles/，由 Astro 内容集合和 src/data/catalog.ts 读取。source=rxcms 时，在本地 .env 或平台构建环境设置 RXCMS_API_BASE（服务 origin）、RXCMS_SITE_KEY；通过分页 API 读取产品和文章，生成 Products / Articles。失败中止构建，不回退演示内容。媒体需稳定 HTTPS URL，当前保守拒绝带查询参数的媒体链接；富文本只支持安全 Markdown 子集，不执行 MDX。相关产品按 relatedSlugs 映射，schemaJson 保留供人工核对后合并，未自动覆盖默认 Product schema。
+本地产品与文章用 Markdown 管理，分别放在 src/content/products/ 和 src/content/articles/，由 Astro 内容集合和 src/data/catalog.ts 读取。source=rxcms 时，在本地 .env 或平台构建环境设置 RXCMS_API_BASE（服务 origin）、RXCMS_SITE_KEY；通过分页 API 读取产品、文章和分类，生成产品与文章（`/posts/`）的页面。失败中止构建，不回退演示内容。媒体需稳定 HTTPS URL，当前保守拒绝带查询参数的媒体链接；富文本只支持安全 Markdown 子集，不执行 MDX。相关产品按 relatedSlugs 映射，schemaJson 保留供人工核对后合并，未自动覆盖默认 Product schema。
 
 source=wordpress 时，配置 WORDPRESS_API_BASE（以 /wp-json/ 结尾）；需认证时成对配置 WORDPRESS_USERNAME、WORDPRESS_APPLICATION_PASSWORD。实验客户端仅把标准 posts 渲染到 Articles，产品为空；pages 客户端未连前端路由。产品插件、媒体展示、内链改写、多语言和交互插件需额外适配。WordPress 后台继续运行在其原 PHP/数据库宿主。
 
@@ -73,7 +73,7 @@ src/
       en/sample-component.md
       de/muster-bauteil.md
     articles/
-      en/your-guide.md       ← 需要文章时自行新增
+      en/your-guide.md       ← 需要文章时自行新增（网址是 /posts/<slug>/）
   assets/
     products/sample-component.png
 ```
@@ -119,6 +119,27 @@ Replace it with verified applications, materials and ordering information.
 多语言页头使用普通链接切换语言：有对应译文就打开该页，没有则打开目标语言首页。每页语言标记、规范网址和结构化数据使用实际语言，企业和网站标识保持稳定。hreflang 只关联真实存在的可索引译文；x-default 指向默认语言对应页，没有该版本时指向默认语言首页。sitemap 汇总各语言实际页面；收录开关、空文章页 noindex 和单一默认语言 404 保持原有规则。
 
 Cookie 同意框使用 vanilla-cookieconsent 内置 translations，初始语言跟随页面；同一域名的各语言共用根路径 Cookie、名称和 revision，不因切换语言重复索取同意。真实浏览器中的记忆、撤回、方向排版和平台上的缺页状态码仍需验收。
+
+## 网址规则
+
+网址统一由 `src/lib/paths.mjs` 生成，与参考站 kingnod-v2 相同（完整规则见 skill 的 references/urls.md）。全部以 `/` 结尾；非默认语言前面加 `/<语言>/`，例如 `/de/posts/…`：
+
+| 页面 | 网址 |
+| --- | --- |
+| 产品详情 | `/products/<slug>/`（slug 小写，原样来自 Markdown 或 RXCMS） |
+| 产品列表 | `/products/`，第 2 页起 `/products/page/2/`… |
+| 产品分类 | `/products/categories/<分类 slug>/`，第 2 页起 `…/page/2/` |
+| 文章详情 | `/posts/<slug>/` |
+| 文章列表 | `/posts/`，第 2 页起 `/posts/page/2/`… |
+| 文章分类 | `/posts/categories/<分类 slug>/`，第 2 页起 `…/page/2/` |
+| 文章标签 | `/posts/tags/<标签名>/`（不收录，不进 sitemap） |
+| 联系、隐私、搜索 | `/contact/`、`/privacy-policy/`、`/search/?q=…`（搜索开启时） |
+
+- 每页条数在 site.config.mjs 的 `productsPerPage`（默认 12）和 `postsPerPage`（默认 9）。
+- 分类、标签是独立页面，只为该语言真实存在的生成；不使用 `/products/?category=…`。详情页的面包屑在分类页存在时显示并链接分类。
+- **本地分类**：产品分类在 `src/content/categories/<语言>/`、文章分类在 `src/content/post-categories/<语言>/` 放一个 `.md`，写 `key`、`slug`、`title`、`description`（可选 seoTitle、seoDescription），正文是分类介绍；产品或文章 frontmatter 加 `category: <分类 slug>`，文章还可加 `tags: [标签名]`。分类名写错会构建报错。RXCMS 站直接用后台的分类和标签。
+- **栏目显示名与路径分开**：文章栏目想显示成 Blog 或 News，改 `src/i18n/ui.mjs` 里各语言的 `nav.articles` 和 `articles.title`，网址仍是 `/posts/`，不要改 `src/pages/posts` 文件夹名。
+- 改 slug 就是改网址：已上线的旧地址在 `config/redirects.mjs` 登记 301（运行 `npm run configure:redirects`）。
 
 ## Vercel：默认 static
 
@@ -166,6 +187,12 @@ Vercel 在相应环境的变量中配置；Pages 在项目运行时变量/Secret
 代理结果包括 saved（true/false/null）、id（已确认保存时）、spam、notification.status。垃圾询盘已存但通知 skipped_spam；普通询盘通知为 not_reported，因为当前 RXCMS 接口没有返回邮件发送结果。超时 saved=null 时先核对后台，不自动重试。不能把 HTTP 成功当邮件已送达。
 
 客户网站阶段再取得测试站点与授权收件人，分别验证：后台保存记录、垃圾分类、通知日志与收件箱。当前仅提供脱敏测试，未进行真实提交。参考完整 skill 的 references/inquiry.md；客户交付 README 需补实际接口、运行时配置位置和真实验收结果。
+
+## 站内搜索（可选，RXCMS + Cloudflare Pages）
+
+条件：`content.source: 'rxcms'`、`output: 'static'`、`deployTarget: 'cloudflare'`。在 site.config.mjs 设 `search: { provider: 'rxcms' }`，运行 `npm run configure:inquiry`（同一个命令也生成搜索函数），提交生成的 `functions/search/index.js`（多语言时还有 `functions/<语言>/search/index.js`）和 `public/_routes.json`。在 Cloudflare Pages 项目的运行时变量里配置 `RXCMS_API_BASE` 和 `RXCMS_SITE_KEY`（只读 content:read）。
+
+访客在页头搜索框输入后打开 `/search/?q=…`：页面外壳在构建时生成（noindex，不进 sitemap），Pages Function 按请求调用 RXCMS 搜索并填入结果；密钥只在函数里使用。查询最长 200 字符；只链接本站已生成的产品、产品分类和文章页；搜索服务故障返回 503 并带 Retry-After。本地 `npm run dev` 不运行函数，只能看到搜索页外壳，结果要在 Cloudflare 预览部署上检查。Vercel 或 server 输出暂无随包实现，开启会构建报错。
 
 ## Cookie / Google 同意框
 

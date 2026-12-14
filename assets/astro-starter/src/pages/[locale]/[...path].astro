@@ -2,10 +2,11 @@
 import Home from '../index.astro';
 import Products from '../products/index.astro';
 import Product from '../products/[slug].astro';
-import Articles from '../articles/index.astro';
-import Article from '../articles/[slug].astro';
+import Posts from '../posts/index.astro';
+import Post from '../posts/[slug].astro';
 import Contact from '../contact.astro';
 import Privacy from '../privacy-policy.astro';
+import Search from '../search/[...rest].astro';
 import { pageRoutes, type PageRoute } from '../../data/catalog';
 import { i18n } from '../../i18n/config.mjs';
 
@@ -19,7 +20,8 @@ export function getStaticPaths() {
 }
 interface Props { page: PageRoute; }
 const { page } = Astro.props;
-const views = { home: Home, products: Products, product: Product, articles: Articles, article: Article, contact: Contact, privacy: Privacy };
+const views = { home: Home, products: Products, 'product-category': Products, product: Product,
+  posts: Posts, 'post-category': Posts, 'post-tag': Posts, post: Post, contact: Contact, privacy: Privacy, search: Search };
 const Page = views[page.kind as keyof typeof views];
 ---
-<Page locale={page.locale} product={page.product!} post={page.post!} />
+<Page locale={page.locale} product={page.product!} post={page.post!} route={page} />

@@ -28,7 +28,8 @@ export function createRXCMSClient(env, fetcher = fetch) {
         for (const item of result.items) {
           if (!item || item.type !== type || !Number.isInteger(item.id) || !item.data ||
               // Members fall back to base-language profile fields per field (summaryLocale/profileLocale), so their envelope locale is not checked.
-              (locale && type !== 'user' && item.locale !== locale) || seen.has(item.id)) throw new Error('RXCMS returned invalid, repeated or wrong-language content.');
+              // Category rows are filtered by the caller (only this language's own categories get archive pages).
+              (locale && !['user', 'product_category', 'post_category'].includes(type) && item.locale !== locale) || seen.has(item.id)) throw new Error('RXCMS returned invalid, repeated or wrong-language content.');
           seen.add(item.id); items.push(item);
         }
         if (items.length === total) return items;
@@ -102,6 +103,23 @@ function mapAuthor(author, authorId) {
   return Number.isInteger(id) && id > 0 && name ? { id, name } : null;
 }
 
+// Product or post category (list row merged with its detail's content and meta, see loadRXCatalog): the archive
+// /products/categories/<slug>/ or /posts/categories/<slug>/ shows name, description and, on page 1, content.
+export function mapRXCategory(entry) {
+  if (!['product_category', 'post_category'].includes(entry?.type) || !entry.data) throw new Error('Expected RXCMS category entry.');
+  const data = entry.data;
+  const slug = segment(entry.slug);
+  const title = plainText(data.name || data.title || '');
+  if (!title) throw new Error(`RXCMS category ${slug} needs a name.`);
+  return {
+    id: entry.id, slug, locale: entry.locale, title,
+    description: plainText(data.description || ''),
+    contentHtml: data.content ? markdownHTML(data.content) : '',
+    seoTitle: plainText(data.meta?.seoTitle || ''), seoDescription: plainText(data.meta?.seoDescription || ''),
+    noindex: /noindex/i.test(String(data.meta?.seoRobots || '')),
+  };
+}
+
 export function mapRXUser(entry) {
   if (entry?.type !== 'user' || !Number.isInteger(entry.id) || !entry.data) throw new Error('Expected RXCMS user entry.');
   const data = entry.data;
@@ -129,5 +147,20 @@ export async function loadRXCatalog(env, locale, fetcher = fetch) {
   // Author pages only for members who sign at least one post in this language.
   const authorIds = new Set(posts.map(post => post.author?.id).filter(Boolean));
   const users = authorIds.size ? (await client.listAll('user', { locale: language.abbr })).filter(user => authorIds.has(user.id)).map(mapRXUser) : [];
-  return { products: uniqueSlugs(products.map(mapRXEntry)), posts: uniqueSlugs(posts), users, locale: language.abbr };
+  // Category archives only for categories this language really has (kingnod-v2 site-paths: own-locale rows only).
+  // The category list carries name, parentId, description and media only; content and meta (SEO title, description,
+  // robots) come with the detail (content_api.go categoryDetailData), so each own category is read once more.
+  const ownCategories = async type => {
+    const categories = [];
+    for (const item of (await client.listAll(type, { locale: language.abbr })).filter(row => row.locale === language.abbr && row.slug)) {
+      const detail = await client.detail(type, segment(item.slug), language.abbr);
+      if (!detail || detail.id !== item.id || detail.locale !== language.abbr) throw new Error('RXCMS category detail does not match its list entry; build stopped.');
+      categories.push(mapRXCategory({ ...item, data: { ...item.data, content: detail.data?.content, meta: detail.data?.meta } }));
+    }
+    return categories;
+  };
+  const productCategories = await ownCategories('product_category');
+  const postCategories = await ownCategories('post_category');
+  return { products: uniqueSlugs(products.map(mapRXEntry)), posts: uniqueSlugs(posts), users,
+    productCategories: uniqueSlugs(productCategories), postCategories: uniqueSlugs(postCategories), locale: language.abbr };
 }

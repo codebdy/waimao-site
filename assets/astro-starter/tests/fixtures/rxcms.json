@@ -12,12 +12,21 @@
     } },
     { "id": 102, "type": "product", "slug": "sample-valve", "locale": "en", "data": { "title": "Sample valve", "description": "A second fictional product.", "content": "Sample body", "relatedSlugs": [] } }
   ],
+  "productCategories": [
+    { "id": 301, "type": "product_category", "slug": "pumps", "locale": "en", "data": { "name": "Pumps", "description": "Fictional pump category for testing.", "content": "## Choosing a pump\n\nSynthetic category introduction.", "meta": { "seoTitle": "Sample pumps" } } },
+    { "id": 302, "type": "product_category", "slug": "valves", "locale": "en", "data": { "name": "Valves", "description": "Fictional category without live products." } }
+  ],
+  "postCategories": [
+    { "id": 401, "type": "post_category", "slug": "news", "locale": "en", "data": { "name": "News", "description": "Fictional post category.", "content": "Synthetic post category introduction." } },
+    { "id": 402, "type": "post_category", "slug": "news", "locale": "de", "data": { "name": "Neuigkeiten", "description": "Fiktive Artikelkategorie." } },
+    { "id": 403, "type": "post_category", "slug": "guides", "locale": "en", "data": { "name": "Guides", "description": "Fictional post category without posts." } }
+  ],
   "posts": [
     { "id": 201, "type": "post", "slug": "sample-news", "locale": "en", "data": { "title": "Sample news", "description": "Fictional article", "content": "## Example\n\nPublic information.\n\n<figure class=\"cta\" data-cta=\"inquiry\">\n<figcaption>Need samples?</figcaption>\n<a href=\"/contact/\">Request a quote</a>\n</figure>\n\n<figure><video src=\"https://stream.example.com/uid/manifest/video.m3u8\" controls></video></figure>", "publishedAt": "2026-01-01T00:00:00Z",
       "cover": { "altText": "Sample cover", "media": { "mediaType": "image", "file": { "url": "https://media.example.com/cover.webp" } } },
-      "tags": [{ "id": 59, "name": "Packaging", "sourceTagId": 0 }], "author": { "id": 12, "name": "Sample Author" }, "authorId": 12 } },
+      "tags": [{ "id": 59, "name": "Packaging", "sourceTagId": 0 }, { "id": 60, "name": "Pool care", "sourceTagId": 0 }], "category": { "slug": "news", "name": "News" }, "author": { "id": 12, "name": "Sample Author" }, "authorId": 12 } },
     { "id": 203, "type": "post", "slug": "sample-news", "locale": "de", "data": { "title": "Beispielnachricht", "description": "Fiktiver Artikel", "content": "Öffentliche Information.\n\n<figure class=\"cta\" data-cta=\"inquiry\">\n<a href=\"/contact/\">Angebot anfordern</a>\n</figure>", "publishedAt": "2026-01-02T00:00:00Z",
-      "tags": [{ "id": 61, "name": "Verpackung", "sourceTagId": 59 }], "author": { "id": 12, "name": "Sample Author" }, "authorId": 12 } }
+      "tags": [{ "id": 61, "name": "Verpackung", "sourceTagId": 59 }], "category": { "slug": "news", "name": "Neuigkeiten" }, "author": { "id": 12, "name": "Sample Author" }, "authorId": 12 } }
   ],
   "users": [
     { "id": 12, "type": "user", "locale": "en", "data": { "name": "Sample Author", "position": "Export manager", "summary": "Fictional member for testing.", "profile": "Writes **sample** guides." } },

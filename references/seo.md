@@ -25,7 +25,8 @@
 - 每个可索引页面有自引用 canonical，且与 noindex 不冲突；title、description、canonical、robots、结构化数据都在服务器输出的 HTML 里（模板默认 static 已满足）。
 - 全站 HTTPS，无混合内容（页面里不引用 http:// 的图片或脚本）。
 - 手机端：有 viewport、无横向滚动、按钮和链接便于点击（约 24×24 像素以上，44–48 像素更舒适）；手机和电脑显示同样的主要内容；Cookie 弹窗等不要整屏遮住内容。
-- 分页使用可抓取的 `<a href>` 链接，每页自引用 canonical。
+- 分页使用可抓取的 `<a href>` 链接，每页自引用 canonical；第 1 页是列表根地址，第 n 页为 `…/page/n/`，title 带页码。产品、文章、分类、标签、搜索的网址约定见 [urls](urls.md)；分类用独立归档页，不用查询参数做规范地址。
+- 站内搜索结果页 noindex、不进 sitemap；搜索后端故障返回 503 + Retry-After，不把故障页当 200 输出。
 - AI 爬虫（如 GPTBot、ClaudeBot 等）是否允许抓取是商业选择：默认不额外屏蔽；用户明确要求时再在 robots.txt 中设置，并说明这只影响遵守规则的爬虫。
 - 网页速度目标（上线后用真实数据衡量，手机单独看）：LCP ≤ 2.5 秒、INP ≤ 200 毫秒、CLS ≤ 0.1。构建阶段只能检查风险点：首屏大图过大、图片没写尺寸、不必要的脚本。
 
@@ -38,6 +39,7 @@
 - 整站是否允许搜索引擎抓取只由 robots.txt 一处控制（模板在 `src/pages/robots.txt.ts`，上线前关闭、上线时打开）；不要在页面壳、站点配置或其他代码里再放一个整站开关，两处开关容易一处开了另一处忘了。禁止抓取不等于保证不被索引（外链仍可能让网址出现在搜索结果里），真正不能公开的预览用平台访问控制。逐页 noindex（404、空列表、CMS 标记的条目）是单页属性，照常由页面输出。
 - robots.txt 控制抓取，不保证 URL 不被索引。需要爬虫读取 noindex 的公开页面不要同时 Disallow。私有预览优先用平台访问控制；robots 与 noindex 不是保密措施。
 - 不继承 Kingnod 的临时 Disallow 或“所有标签页 noindex”作为通用政策。分类/标签是否索引取决于独立价值和用户选择。
+- 单个页面不收录：RXCMS 站在内容或分类的 SEO 信息里设 robots（`noindex, follow`），分类暂时设不了时用 `site.config.mjs` 的 `noindexCategories` 兜底；什么时候该设、怎么设、怎么核对，见 [RXCMS 字段参考](rxcms-fields.md)「不收录怎么控制」。
 - 旧 URL 迁移要映射到实际对应页面，永久迁移用合适状态码；不存在页面返回真实 404/410，不能把错误页用 200 输出。模板用 `config/redirects.mjs` 一份清单生成 Cloudflare `public/_redirects` 与 Vercel `vercel.json` 的 301（构建前 `--check` 防止漏提交）；上线后仍要实际请求旧地址，确认状态码和目标。
 
 ## 多语言

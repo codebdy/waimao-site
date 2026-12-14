@@ -57,6 +57,7 @@ kingnod-v2 当前 `astro.config.mjs` 实际是 `output: 'server'`；询盘路由
 - 文章：title、description、content、cover、category、tags、author、meta、publishedAt/createdAt/updatedAt、schemaJson。
 - 产品：title、shortTitle、description、featured、seqValue、category、meta、updatedAt、medias；详情另含 content/content2/content3、features、attachments、relatedSlugs、schemaJson。
 - 当前产品关联字段是 **relatedSlugs**；按 slug 和当前语言解析，不把旧消费端的 relatedProducts 当作后端保证返回的字段。
+- 各类型逐个字段（含 PageMeta 全部字段、后台界面能否编辑、模板怎么用）见 [RXCMS 字段参考](rxcms-fields.md)。
 - SEO 来自 data.meta；schemaJson 是原生 JSON，不进行双重编码，也不塞进正文 script。用站点真实标题、作者、封面、日期与 canonical 合并主体，避免竞争的 Article / Product 节点。
 
 ## 多语言
@@ -71,9 +72,9 @@ kingnod-v2 当前 `astro.config.mjs` 实际是 `output: 'server'`；询盘路由
 
 **starter 的做法（同 kingnod-v2）**：static 输出下 `site.config.mjs` 的 `i18n.locales[].code` 填后台语言的 urlFragment（或 abbr），每种语言单独取一次产品和文章，列表强制校验返回语言与请求一致；各语言内容按**相同 slug** 配成译文，输出 hreflang 与语言切换。某语言没有这篇就不生成该语言页面，不回落英文。成员（作者）列表不校验信封语言（资料按字段回落），作者页只在默认语言生成，且只为本语言有署名文章的成员生成。
 
-**文章展示字段**：starter 把文章的 `cover`（原生封面）、`tags[].name`（本语言标签名）、`author`（署名成员）映射出来，文章页显示署名（链接作者页）、日期、封面和标签，Article 结构化数据带 `author: Person`、`publisher` 指向站点 Organization。发布时用 [rxcms-publish](rxcms-publish.md) 写入的封面、标签和作者因此在网站上可见。
+**文章展示字段**：starter 把文章的 `cover`（原生封面）、`tags[].name`（本语言标签名）、`author`（署名成员）映射出来，文章页显示署名（链接作者页）、日期、封面和标签（标签链接到本语言的 `/posts/tags/<标签名>/`，文章的 `category` 决定面包屑和 `/posts/categories/<slug>/`），Article 结构化数据带 `author: Person`、`publisher` 指向站点 Organization。发布时用 [rxcms-publish](rxcms-publish.md) 写入的封面、标签和作者因此在网站上可见。
 
-**正文与产品的其他展示**（同 kingnod-v2）：正文里的 `<video>` 只放行 https 地址，`.m3u8`（Cloudflare Stream）标 `data-hls`，页面按需加载 hls.js（Safari 原生播放，不下载）；询盘卡片 `<figure class="cta" data-cta="inquiry">` 渲染成卡片，按钮链接到本语言联系页（kingnod-v2 是弹窗询盘，模板没有弹窗，用联系页代替）；产品 FAQ（`data.faqs`，按 seqValue 排序）显示在产品页，并输出与页面问答一致的 FAQPage；后台 SEO robots 含 `noindex` 的页面输出 noindex，不进 hreflang 和 sitemap。
+**正文与产品的其他展示**（同 kingnod-v2）：正文里的 `<video>` 只放行 https 地址，`.m3u8`（Cloudflare Stream）标 `data-hls`，页面按需加载 hls.js（Safari 原生播放，不下载）；询盘卡片 `<figure class="cta" data-cta="inquiry">` 渲染成卡片，按钮链接到本语言联系页（kingnod-v2 是弹窗询盘，模板没有弹窗，用联系页代替）；产品 FAQ（`data.faqs`，按 seqValue 排序）显示在产品页，并输出与页面问答一致的 FAQPage；后台 SEO robots 含 `noindex` 的页面输出 noindex，不进 hreflang 和 sitemap（取值写法、分类的兜底名单见 [RXCMS 字段参考](rxcms-fields.md)「不收录怎么控制」）。
 
 ## 图片、视频与附件
 
@@ -119,9 +120,9 @@ content:read 可发现/读取配置、文章、产品和分类；content:write �
 
 ## 实施与验收
 
-随包现有实现：`assets/astro-starter/src/lib/content/rxcms.mjs` 提供环境认证、列表完整分页、详情 404 区分、语言匹配、产品/文章规范化；`src/data/catalog.ts` 在 content.source=rxcms 时构建期读取，并驱动产品/文章路由与 sitemap。脱敏 fixture 和针对性测试在 `tests/fixtures/rxcms.json`、`tests/content.test.mjs`。这是已实现的内容适配层，尚未连接客户 API。
+随包现有实现：`assets/astro-starter/src/lib/content/rxcms.mjs` 提供环境认证、列表完整分页、详情 404 区分、语言匹配、产品/文章/产品分类/文章分类规范化（分类只取 locale 等于本语言的行，并逐个读分类详情取正文和 meta——分类列表不带这两项）；`src/data/catalog.ts` 在 content.source=rxcms 时构建期读取，并按 [urls](urls.md) 驱动产品与文章的详情、列表分页、分类页、标签页与 sitemap。可选的站内搜索（`src/lib/search.mjs` + Cloudflare Pages Function）在运行时调用 `/api/v1/search`，见 astro「站内搜索」。脱敏 fixture 和针对性测试在 `tests/fixtures/rxcms.json`、`tests/content.test.mjs`。这是已实现的内容适配层，尚未连接客户 API。
 
-当前范围为单语言构建快照，产品/文章正文按 Markdown 安全子集处理，不执行 MDX；保留 relatedSlugs、meta、附件和原生 schemaJson。schemaJson 尚不自动覆盖页面结构化数据，复杂媒体/视频、分类独立页面和多语言路由需要客户站点适配。稳定媒体当前保守拒绝带查询参数的 URL（遇到即中止构建），确认稳定的变体地址时可扩展白名单，不能直接放开签名 URL。正文 Markdown / HTML 中的 `<img>` 只保留 HTTPS 地址，**不做有效期检查**；客户站点使用 R2 未配自定义域或其它会签名的存储时，要先核对正文图片地址。媒体文件名不作为 alt；Cloudflare Stream 视频（mediaType=video）当前不渲染。切换 output=server 也不会自动实现实时 CMS 页面。
+当前范围为单语言构建快照，产品/文章正文按 Markdown 安全子集处理，不执行 MDX；保留 relatedSlugs、meta、附件和原生 schemaJson。schemaJson 尚不自动覆盖页面结构化数据，复杂媒体/视频需要客户站点适配（产品分类、文章分类和标签页已随包实现，网址见 [urls](urls.md)）。稳定媒体当前保守拒绝带查询参数的 URL（遇到即中止构建），确认稳定的变体地址时可扩展白名单，不能直接放开签名 URL。正文 Markdown / HTML 中的 `<img>` 只保留 HTTPS 地址，**不做有效期检查**；客户站点使用 R2 未配自定义域或其它会签名的存储时，要先核对正文图片地址。媒体文件名不作为 alt；Cloudflare Stream 视频（mediaType=video）当前不渲染。切换 output=server 也不会自动实现实时 CMS 页面。
 
 询盘代理实现与通知未知的语义见 [inquiry](inquiry.md)，可独立搭配 static。客户阶段再真实联调，不把本地 fixture 当成已验证邮件送达。
 
