@@ -15,7 +15,8 @@
     "build": "astro build",
     "preview": "astro preview",
     "test": "node --test tests/*.test.mjs",
-    "configure:redirects": "node scripts/configure-redirects.mjs"
+    "configure:redirects": "node scripts/configure-redirects.mjs",
+    "check:live": "node scripts/check-live.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "4.3.5",

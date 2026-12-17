@@ -21,6 +21,29 @@ starter 中 `site.config.mjs` 持久保存 `output`（static/server）和 `deplo
 
 上述 static 描述针对网页。需要实时询盘时，可以叠加独立 Vercel Function / Pages Function，仍保持 output=static。随包 inquiry.provider 与 content.source 独立，按 [询盘说明](inquiry.md) 配置并在推送前运行 `npm run configure:inquiry`；构建前检查防止平台选择与函数入口不一致。纯 static 默认不生成函数。
 
+## 首次部署：两类变量分开配
+
+平台上的变量分两类，分开配置、分开核对，配了一类不会自动同步到另一类：
+
+| 类别 | 在哪里配 | 用途 | 漏配的表现 |
+| --- | --- | --- | --- |
+| 构建期变量 | Cloudflare Pages：Settings → Variables and Secrets（构建同样读这里）；Cloudflare Workers：Settings → Build → Variables and secrets；Vercel：Environment Variables | 构建时从 CMS 拉内容生成页面（`RXCMS_API_BASE`、`RXCMS_SITE_KEY`，WordPress 同理），以及 `SITE_OUTPUT`、`DEPLOY_TARGET` 覆盖 | 构建失败，或构建出来的页面没有 CMS 内容 |
+| 运行时变量（Secret） | Cloudflare Pages：Settings → Variables and Secrets，Production（和要用的 Preview）；Cloudflare Workers：Worker → Settings → Variables and Secrets，类型选 Secret；Vercel：Environment Variables（同一处，勾上 Production） | 访问时才运行的站内搜索（`RXCMS_API_BASE`、`RXCMS_SITE_KEY`）与询盘接口（`RXCMS_API_BASE`、`RXCMS_FORM_KEY`、`TURNSTILE_SECRET_KEY`、`INQUIRY_ALLOWED_ORIGINS`，可选 `RXCMS_FORM_NAME`，见 [inquiry](inquiry.md)） | 构建成功、静态页正常，所以不容易发现；线上搜索返回 503，询盘接口返回 503 `inquiry_not_configured` |
+
+Workers 上运行时变量要选 Secret：后台加的明文（Text）变量会在下一次 `wrangler deploy` 时被删掉（wrangler.jsonc 写了 `"keep_vars": true` 的除外，starter 示例已带）。部署后按 SKILL.md 发布步骤运行 `npm run check:live` 实测。
+
+## 交付提醒：运行时变量
+
+`npm run check:live` 有一项失败，或执行环境看不到平台后台、无法确认运行时变量时，交付说明里照下面的模板提醒用户（按站点实际删掉没有的功能、改成实际平台页面）：
+
+> **还差一步：在 Cloudflare 后台配置运行时密钥，否则站内搜索和询盘表单不可用。**
+> 网站页面已经发布，但「站内搜索」和「询盘表单」是有人访问时才运行的，它们读的是平台的运行时变量，和构建用的变量不是同一处。请打开 Cloudflare 后台 → Workers & Pages → 选中本网站 → Settings → Variables and Secrets，点 Add，类型选 **Secret**（不要选 Text：明文变量会在下次部署时被删掉），逐个添加：
+> - `RXCMS_API_BASE`：RXCMS 接口地址，与网站文件夹 `.env` 里的同名项相同
+> - `RXCMS_SITE_KEY`：RXCMS 站点密钥（content:read），同上取自 `.env`
+> - （有询盘表单时）`RXCMS_FORM_KEY`、`TURNSTILE_SECRET_KEY`、`INQUIRY_ALLOWED_ORIGINS`：取值见网站 README 的「询盘」一节
+>
+> 保存后重新部署一次（或等下一次自动部署），再打开 `<正式网址>/search/?q=<产品词>` 看到结果即生效。**未配置则搜索与询盘不可用**（搜索页显示暂时不可用，询盘提交失败）。
+
 ## Vercel
 
 1. 用户授权后将网站源码推送至其 Git 仓库，在 Vercel 导入；Root Directory 选择网站根目录。
