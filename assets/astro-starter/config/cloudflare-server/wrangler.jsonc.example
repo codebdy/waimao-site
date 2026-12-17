@@ -1,5 +1,8 @@
 {
   // Copy to the project root as wrangler.jsonc ONLY for Cloudflare Workers server output.
   // The current Astro adapter supplies its generated entrypoint/configuration.
-  "name": "waimao-site"
+  // Runtime credentials (RXCMS_API_BASE, RXCMS_SITE_KEY) go in the dashboard: Worker → Settings → Variables and
+  // Secrets, type Secret. keep_vars stops wrangler deploy from deleting plain-text variables added there.
+  "name": "waimao-site",
+  "keep_vars": true
 }
