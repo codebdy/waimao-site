@@ -1,7 +1,6 @@
 ---
 import SiteLayout from '../../layouts/SiteLayout.astro';
 import PageHeader from '../../components/PageHeader.astro';
-import Container from '../../components/Container.astro';
 import HlsVideo from '../../components/HlsVideo.astro';
 import { posts, getCatalog, postPath, postListPath, postCategoryPath, postTagPath, homePath, contactPath, authors, authorPath, type Post } from '../../data/catalog';
 import { i18n } from '../../i18n/config.mjs';
@@ -13,6 +12,7 @@ import { Image, getImage } from 'astro:assets';
 import { render } from 'astro:content';
 import ContentBody from '../../components/ContentBody.astro';
 import ArticleOutline from '../../components/ArticleOutline.astro';
+import ShareLinks from '../../components/ShareLinks.astro';
 import { headingOutline } from '../../lib/content/richtext.mjs';
 import { localShare } from '../../lib/share';
 import { notInBody } from '../../lib/body-images';
@@ -69,9 +69,12 @@ const schema = [
       {crumbs.map((crumb, index) => <li>{index > 0 && <span aria-hidden="true">› </span>}{crumb.href ? <a class="underline" href={crumb.href}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</li>)}
     </ol></nav>
   </PageHeader>
-  <Container class:list={['section', outline.length > 0 && 'lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-12']}>
-    <ArticleOutline items={outline} locale={locale} class="lg:self-stretch" />
-    <div class="content-body min-w-0">
+  {/* kingnod-v2 PostDetail: one centred column of at most 820px; with an outline, outline (260px) + column centred
+      together on wide screens. Share: a plain block at the end of the body at every width, not in the sticky outline. */}
+  <div class:list={['section grid grid-cols-[minmax(0,820px)] justify-center px-(--page-gutter)', outline.length > 0 && 'lg:grid-cols-[260px_minmax(0,820px)] lg:gap-x-16']}>
+    <ArticleOutline items={outline} locale={locale} class="lg:col-start-1 lg:row-start-1 lg:self-stretch" />
+    <div class:list={['min-w-0', outline.length > 0 && 'lg:col-start-2 lg:row-start-1']}>
+    <div class="content-body">
     {(post.author || post.publishedAt) && <p class="mb-4 text-sm text-slate-600">
       {post.author && (authorUrl ? <a class="underline" href={authorUrl} rel="author">{post.author.name}</a> : <span>{post.author.name}</span>)}
       {post.author && post.publishedAt && ' · '}
@@ -90,5 +93,7 @@ const schema = [
       return <li class="rounded-full border px-3 py-1 text-sm">{href ? <a href={href} rel="tag">{tag}</a> : tag}</li>;
     })}</ul> : null}
     </div>
-  </Container>
+    <ShareLinks title={post.title} url={url} locale={locale} />
+    </div>
+  </div>
 </SiteLayout>

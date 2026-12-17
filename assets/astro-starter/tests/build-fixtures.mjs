@@ -218,6 +218,16 @@ globalThis.fetch = async input => {
       // Article outline: one link per body heading (h2–h4), in order, each pointing at that heading's id.
       if (article) assert.deepEqual(page.outline, tags.filter(tag => ['h2', 'h3', 'h4'].includes(tag.name)).map(tag => `#${tag.attrs.id}`), `${file}: outline and headings differ`);
       if ((variant === 'rxcms' && pagePath === '/posts/sample-news/') || pagePath === '/posts/local-guide/') assert.ok(page.outline.length > 0, `${file}: outline missing`);
+      // Article and product pages: share links to the five platforms, each carrying this page's canonical address.
+      if (article || product) {
+        const shareLinks = tags.filter(tag => tag.name === 'a' && tag.attrs['aria-label']?.match(/^(Share on|Auf) /));
+        assert.equal(shareLinks.length, 5, `${file}: share links missing`);
+        const self = encodeURIComponent(new URL(pagePath, config.site).href);
+        for (const link of shareLinks) {
+          assert.ok(link.attrs.href.startsWith('https://') && (link.attrs.href.includes(`=${self}`) || link.attrs.href.includes(`%20${self}`)), `${file}: ${link.attrs.href}`);
+          assert.equal(link.attrs.target, '_blank'); assert.match(link.attrs.rel, /noopener noreferrer/);
+        }
+      }
       if (product || article) {
         const entity = product || article;
         const page = graph.find(node => node['@type'] === 'WebPage');

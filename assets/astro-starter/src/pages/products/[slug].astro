@@ -11,6 +11,7 @@ import settings from '../../../site.config.mjs';
 import { Image, getImage } from 'astro:assets';
 import { render } from 'astro:content';
 import ContentBody from '../../components/ContentBody.astro';
+import ShareLinks from '../../components/ShareLinks.astro';
 import { localShare } from '../../lib/share';
 import { notInBody } from '../../lib/body-images';
 // Catalog is a build-time snapshot in either output mode.
@@ -83,6 +84,7 @@ const schema = [
       {product.attachments?.map(media => <p class="mt-4"><a class="underline" href={media.url}>{media.alt || media.name || t.products.download}</a></p>)}
       {product.relatedSlugs?.map(relatedOf).filter(Boolean).map(related => <p class="mt-4"><a class="underline" href={productPath(related!.slug, locale)}>{related!.title}</a></p>)}
       <a class="button mt-8" href={contactPath(locale)}>{t.products.discuss}</a>
+      <ShareLinks title={product.title} url={url} locale={locale} />
     </Container>
   </section>
 </SiteLayout>

@@ -1,0 +1,25 @@
+---
+// Social share links (kingnod-v2 ShareLinks): the platforms' own share URLs only, no third-party script or cookie.
+// url: the page's canonical address; title: the article title or product name. A plain block where it is placed
+// (end of the article body, product details); never inside a sticky column.
+import { shareIcons } from '../lib/share-icons';
+import { useUi } from '../i18n/ui.mjs';
+interface Props { title: string; url: string; locale: string; class?: string; }
+const { title, url, locale, class: className } = Astro.props;
+const t = useUi(locale);
+const u = encodeURIComponent(url);
+const text = encodeURIComponent(title);
+const links = [
+  { label: 'LinkedIn', href: `https://www.linkedin.com/sharing/share-offsite/?url=${u}`, path: shareIcons.linkedin },
+  { label: 'WhatsApp', href: `https://wa.me/?text=${text}%20${u}`, path: shareIcons.whatsapp },
+  { label: 'Facebook', href: `https://www.facebook.com/sharer/sharer.php?u=${u}`, path: shareIcons.facebook },
+  { label: 'X', href: `https://twitter.com/intent/tweet?url=${u}&text=${text}`, path: shareIcons.x },
+  { label: 'Telegram', href: `https://t.me/share/url?url=${u}&text=${text}`, path: shareIcons.telegram },
+];
+---
+<div class:list={['mt-10 border-t border-slate-200 pt-6', className]}>
+  <p class="mb-3 font-semibold">{t.share.title}</p>
+  <ul class="m-0 flex list-none flex-wrap gap-2 p-0" aria-label={t.share.title} data-share-links>
+    {links.map(link => <li><a class="flex size-10 items-center justify-center rounded-full border border-slate-300 text-muted no-underline hover:border-brand hover:bg-brand hover:text-white max-lg:size-11" href={link.href} target="_blank" rel="noopener noreferrer nofollow" aria-label={t.share.on.replace('{name}', link.label)} title={t.share.on.replace('{name}', link.label)}><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d={link.path} /></svg></a></li>)}
+  </ul>
+</div>

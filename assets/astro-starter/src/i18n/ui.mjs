@@ -8,6 +8,7 @@ const en = {
   // The visible section name ("Articles", "Blog", "News"…) is set here; the path stays /posts/ (src/lib/paths.mjs).
   articles: { title: 'Articles', description: 'Product and company updates.', empty: 'No articles have been published yet.', tags: 'Tags', author: 'Author', authorArticles: 'Articles by this author',
     all: 'All articles', categories: 'Article categories', pagination: 'Article list pages', tag: 'Tag: {name}', tagDescription: 'Articles tagged {name}.', toc: 'Table of Contents', tocLabel: 'Table of contents' },
+  share: { title: 'Share', on: 'Share on {name}' },
   contact: { title: 'Contact', description: 'Contact the supplier to discuss product requirements and request information.', heading: 'Discuss your requirements', intro: 'Share the product, specification, quantity and destination relevant to your request.', email: 'Email', unconfigured: 'Contact details have not been configured in this demonstration.' },
   privacy: {
     title: 'Privacy and cookies', description: "Information about this website's cookie settings and optional Google services.",
@@ -44,6 +45,7 @@ const de = {
   search: { title: 'Suche', description: 'Produkte und Artikel durchsuchen.', label: 'Produkte und Artikel durchsuchen', placeholder: 'Produktname, Modell oder Thema', button: 'Suchen', hint: 'Geben Sie einen Produktnamen, ein Modell oder ein Thema ein.', results: 'Ergebnisse für „{q}“', none: 'Keine Ergebnisse für „{q}“.', products: 'Alle Produkte ansehen', unavailable: 'Die Suche ist vorübergehend nicht verfügbar. Bitte versuchen Sie es in einigen Minuten erneut.', contact: 'Kontakt aufnehmen', product: 'Produkt', category: 'Produktkategorie', article: 'Artikel', postCategory: 'Artikelkategorie' },
   articles: { title: 'Artikel', description: 'Neuigkeiten zu Produkten und Unternehmen.', empty: 'Es wurden noch keine Artikel veröffentlicht.', tags: 'Schlagwörter', author: 'Autor', authorArticles: 'Artikel dieses Autors',
     all: 'Alle Artikel', categories: 'Artikelkategorien', pagination: 'Seiten der Artikelliste', tag: 'Schlagwort: {name}', tagDescription: 'Artikel mit dem Schlagwort {name}.', toc: 'Inhaltsverzeichnis', tocLabel: 'Inhaltsverzeichnis' },
+  share: { title: 'Teilen', on: 'Auf {name} teilen' },
   contact: { title: 'Kontakt', description: 'Kontaktieren Sie den Lieferanten, um Produktanforderungen zu besprechen und Informationen anzufordern.', heading: 'Anforderungen besprechen', intro: 'Teilen Sie uns Produkt, Spezifikation, Menge und Bestimmungsort Ihrer Anfrage mit.', email: 'E-Mail an', unconfigured: 'Für diese Demonstration wurden noch keine Kontaktdaten hinterlegt.' },
   privacy: {
     title: 'Datenschutz und Cookies', description: 'Informationen zu den Cookie-Einstellungen dieser Website und optionalen Google-Diensten.',
