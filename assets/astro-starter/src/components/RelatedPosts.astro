@@ -1,0 +1,14 @@
+---
+// "Related articles" row (kingnod-v2 RelatedPostsSection): article page and product page, article-list cards, at most 3.
+// Selection: src/lib/related.mjs. Nothing when empty.
+import PostCard from './PostCard.astro';
+import { useUi } from '../i18n/ui.mjs';
+import type { Post } from '../data/catalog';
+interface Props { posts: Post[]; locale: string; }
+const { posts, locale } = Astro.props;
+const t = useUi(locale);
+---
+{posts.length > 0 && <section class="mt-12" data-related="posts">
+  <h2 class="text-center text-2xl font-semibold">{t.related.posts}</h2>
+  <div class="mt-6 grid gap-6">{posts.map(post => <PostCard post={post} locale={locale} heading="h3" />)}</div>
+</section>}

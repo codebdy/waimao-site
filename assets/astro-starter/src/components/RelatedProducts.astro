@@ -1,0 +1,14 @@
+---
+// "Related products" row (kingnod-v2 RelatedProductsSection): product page and article page, catalog cards.
+// Selection: src/lib/related.mjs. Nothing when empty.
+import ProductCard from './ProductCard.astro';
+import { useUi } from '../i18n/ui.mjs';
+import type { Product } from '../data/catalog';
+interface Props { products: Product[]; locale: string; }
+const { products, locale } = Astro.props;
+const t = useUi(locale);
+---
+{products.length > 0 && <section class="mt-12" data-related="products">
+  <h2 class="text-center text-2xl font-semibold">{t.related.products}</h2>
+  <div class="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">{products.map(item => <ProductCard product={item} locale={locale} heading="h3" />)}</div>
+</section>}

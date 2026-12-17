@@ -9,6 +9,7 @@ const en = {
   articles: { title: 'Articles', description: 'Product and company updates.', empty: 'No articles have been published yet.', tags: 'Tags', author: 'Author', authorArticles: 'Articles by this author',
     all: 'All articles', categories: 'Article categories', pagination: 'Article list pages', tag: 'Tag: {name}', tagDescription: 'Articles tagged {name}.', toc: 'Table of Contents', tocLabel: 'Table of contents' },
   share: { title: 'Share', on: 'Share on {name}' },
+  related: { products: 'Related Products', posts: 'Related Articles' },
   contact: { title: 'Contact', description: 'Contact the supplier to discuss product requirements and request information.', heading: 'Discuss your requirements', intro: 'Share the product, specification, quantity and destination relevant to your request.', email: 'Email', unconfigured: 'Contact details have not been configured in this demonstration.' },
   privacy: {
     title: 'Privacy and cookies', description: "Information about this website's cookie settings and optional Google services.",
@@ -46,6 +47,7 @@ const de = {
   articles: { title: 'Artikel', description: 'Neuigkeiten zu Produkten und Unternehmen.', empty: 'Es wurden noch keine Artikel veröffentlicht.', tags: 'Schlagwörter', author: 'Autor', authorArticles: 'Artikel dieses Autors',
     all: 'Alle Artikel', categories: 'Artikelkategorien', pagination: 'Seiten der Artikelliste', tag: 'Schlagwort: {name}', tagDescription: 'Artikel mit dem Schlagwort {name}.', toc: 'Inhaltsverzeichnis', tocLabel: 'Inhaltsverzeichnis' },
   share: { title: 'Teilen', on: 'Auf {name} teilen' },
+  related: { products: 'Ähnliche Produkte', posts: 'Ähnliche Artikel' },
   contact: { title: 'Kontakt', description: 'Kontaktieren Sie den Lieferanten, um Produktanforderungen zu besprechen und Informationen anzufordern.', heading: 'Anforderungen besprechen', intro: 'Teilen Sie uns Produkt, Spezifikation, Menge und Bestimmungsort Ihrer Anfrage mit.', email: 'E-Mail an', unconfigured: 'Für diese Demonstration wurden noch keine Kontaktdaten hinterlegt.' },
   privacy: {
     title: 'Datenschutz und Cookies', description: 'Informationen zu den Cookie-Einstellungen dieser Website und optionalen Google-Diensten.',

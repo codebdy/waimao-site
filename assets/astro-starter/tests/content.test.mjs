@@ -259,3 +259,31 @@ test('article outline: heading ids and outline items come from one pass and matc
   for (const item of outline) assert.ok(html.includes(`<h${item.level} id="${item.id}">`), item.id);
   assert.deepEqual(headingOutline(markdownHTML('Only text.')).outline, []);
 });
+
+test('related products and articles follow the kingnod-v2 rules', async () => {
+  const { bodyLinks, productFinder, relatedProductsForPost, relatedProductsForProduct, relatedPosts, postsLinkingToProduct } = await import('../src/lib/related.mjs');
+  assert.deepEqual(bodyLinks('<a href="/products/a/">a</a> [b](/de/products/b/) <a href="/products/categories/c/">c</a> <a href="https://x.com/products/d/#x">d</a>', 'products'), ['a', 'b', 'd']);
+  const products = [
+    { slug: 'a', category: { slug: 'c1' }, relatedSlugs: ['d', 'gone'] }, { slug: 'b', category: { slug: 'c2' } },
+    { slug: 'c', category: { slug: 'c1' } }, { slug: 'd', category: { slug: 'c2' } }, { slug: 'e', category: { slug: 'c1' } },
+  ];
+  const find = productFinder(products);
+  const link = slug => `<a href="/products/${slug}/">x</a>`;
+  const body = link('b') + link('a') + link('a') + link('unpublished');
+  assert.deepEqual(relatedProductsForPost({ contentHtml: body }, products, find).map(p => p.slug), ['a', 'b', 'd', 'c']);
+  assert.deepEqual(relatedProductsForPost({ contentHtml: '<p>none</p>' }, products, find), []);
+  assert.deepEqual(relatedProductsForProduct(products[0], find).map(p => p.slug), ['d']);
+  // Translations: a default-language slug finds this language's product by key.
+  const de = [{ slug: 'pumpe', key: 'pump' }];
+  assert.equal(productFinder(de, [{ slug: 'pump', key: 'pump' }])('pump'), de[0]);
+  const posts = [
+    { slug: 'p', title: 'P', category: { slug: 'care' }, tags: ['t1', 't2'], contentHtml: '<a href="/posts/q/">q</a>' + link('a'), publishedAt: '2026-01-01' },
+    { slug: 'q', title: 'Q', category: { slug: 'other' }, tags: ['t1'], publishedAt: '2026-01-02' },
+    { slug: 'r', title: 'R', category: { slug: 'care' }, tags: [], contentHtml: link('a') + link('a'), publishedAt: '2026-01-03' },
+    { slug: 's', title: 'S', category: { slug: 'other' }, tags: ['t2', 't1'], publishedAt: '2025-01-01' },
+    { slug: 'x', title: 'X', category: { slug: 'other' }, tags: [], publishedAt: '2026-06-01' },
+  ];
+  assert.deepEqual(relatedPosts(posts[0], posts).map(p => p.slug), ['s', 'q', 'r']);
+  assert.deepEqual(postsLinkingToProduct(products[0], posts, find).map(p => p.slug), ['r', 'p']);
+  assert.deepEqual(postsLinkingToProduct(products[4], posts, find), []);
+});

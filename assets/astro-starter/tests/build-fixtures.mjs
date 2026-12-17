@@ -35,15 +35,18 @@ async function allFiles(directory) {
 }
 
 function inspectHTML(html) {
-  const tags = [], graph = [], switchLinks = [], text = [], outline = [];
-  let json = null, inSwitcher = false, inScript = false, inOutline = false;
+  const tags = [], graph = [], switchLinks = [], text = [], outline = [], related = { products: [], posts: [] };
+  let json = null, inSwitcher = false, inScript = false, inOutline = false, inOutlineNav = false, inRelated = null;
   new Parser({
     onopentag(name, attrs) {
       tags.push({ name, attrs });
       if (name === 'nav' && 'data-language-switcher' in attrs) inSwitcher = true;
       if (name === 'a' && inSwitcher) switchLinks.push(attrs);
       if (name === 'aside' && 'data-article-outline' in attrs) inOutline = true;
-      if (name === 'a' && inOutline) outline.push(attrs.href);
+      if (name === 'nav' && inOutline) inOutlineNav = true;
+      if (name === 'a' && inOutlineNav) outline.push(attrs.href);
+      if (name === 'section' && attrs['data-related']) inRelated = attrs['data-related'];
+      if (name === 'a' && inRelated) related[inRelated].push(attrs.href);
       if (name === 'script') inScript = true;
       if (name === 'script' && attrs.type === 'application/ld+json') json = '';
     },
@@ -51,11 +54,12 @@ function inspectHTML(html) {
     onclosetag(name) {
       if (name === 'script' && json !== null) { graph.push(...JSON.parse(json)['@graph']); json = null; }
       if (name === 'script') inScript = false;
-      if (name === 'nav') inSwitcher = false;
+      if (name === 'nav') { inSwitcher = false; inOutlineNav = false; }
+      if (name === 'section') inRelated = null;
       if (name === 'aside') inOutline = false;
     },
   }).end(html);
-  return { tags, graph, switchLinks, outline, text: text.join(' ') };
+  return { tags, graph, switchLinks, outline, related, text: text.join(' ') };
 }
 
 try {
@@ -215,13 +219,15 @@ globalThis.fetch = async input => {
       if (['sample-component', 'sample-pump', 'sample-valve', 'untranslated-component', 'muster-bauteil-für-pumpen'].some(slug => pagePath === `${prefix}/products/${encodeURIComponent(slug)}/`)) assert.ok(product, `${file}: Product missing`);
       const isArticlePage = relative(join(work, 'dist/posts'), file) === join('sample-news', 'index.html') || relative(join(work, 'dist/posts'), file) === join('undated-news', 'index.html');
       if (isArticlePage) assert.ok(article, `${variant}: Article missing`);
-      // Article outline: one link per body heading (h2–h4), in order, each pointing at that heading's id.
-      if (article) assert.deepEqual(page.outline, tags.filter(tag => ['h2', 'h3', 'h4'].includes(tag.name)).map(tag => `#${tag.attrs.id}`), `${file}: outline and headings differ`);
+      // Article outline: one link per body heading (h2–h4, the ones with an id; related-block headings have none), in order.
+      if (article) assert.deepEqual(page.outline, tags.filter(tag => ['h2', 'h3', 'h4'].includes(tag.name) && 'id' in tag.attrs).map(tag => `#${tag.attrs.id}`), `${file}: outline and headings differ`);
       if ((variant === 'rxcms' && pagePath === '/posts/sample-news/') || pagePath === '/posts/local-guide/') assert.ok(page.outline.length > 0, `${file}: outline missing`);
       // Article and product pages: share links to the five platforms, each carrying this page's canonical address.
       if (article || product) {
         const shareLinks = tags.filter(tag => tag.name === 'a' && tag.attrs['aria-label']?.match(/^(Share on|Auf) /));
-        assert.equal(shareLinks.length, 5, `${file}: share links missing`);
+        // Articles with an outline carry the block twice (sticky column on wide screens, body end on narrow ones).
+        assert.equal(new Set(shareLinks.map(link => link.attrs.href)).size, 5, `${file}: share links missing`);
+        assert.equal(shareLinks.length, article && page.outline.length > 0 ? 10 : 5, `${file}: share blocks`);
         const self = encodeURIComponent(new URL(pagePath, config.site).href);
         for (const link of shareLinks) {
           assert.ok(link.attrs.href.startsWith('https://') && (link.attrs.href.includes(`=${self}`) || link.attrs.href.includes(`%20${self}`)), `${file}: ${link.attrs.href}`);
@@ -293,11 +299,21 @@ globalThis.fetch = async input => {
       assert.ok(path === '/404.html' || path.endsWith('/'), `${path}: page addresses end with a slash`);
       assert.ok(!/^\/(de\/)?articles\//.test(path), `${path}: posts live under /posts/`);
       assert.ok(!page.tags.some(tag => tag.name === 'a' && /^\/(de\/)?articles\//.test(tag.attrs.href ?? '')), `${path}: link to /articles/`);
+      // Related products and articles link only to pages this build generates (never to unpublished content).
+      for (const href of [...page.related.products, ...page.related.posts]) assert.ok(htmlPages.has(new URL(href, config.site).pathname), `${path}: related link ${href} has no page`);
       // Tag archives are navigation only (kingnod-v2): noindex, no canonical.
       if (path.includes('/posts/tags/')) assert.equal(page.tags.find(tag => tag.attrs.name === 'robots').attrs.content, 'noindex, follow');
     }
     if (variant === 'rxcms') {
       const sitemap = await readFile(join(work, 'dist/sitemap.xml'), 'utf8');
+      // Related blocks (kingnod-v2 rules): body-linked products first, then the first one's relatedSlugs, only among
+      // generated pages (sample-valve is redirected here, retired-pump never published); articles sharing tags or
+      // category; a product's articles are those whose body links to it; an empty block is not rendered.
+      const uniq = list => [...new Set(list)];
+      assert.deepEqual(uniq(htmlPages.get('/posts/sample-news/').related.products), ['/products/sample-pump/']);
+      assert.deepEqual(uniq(htmlPages.get('/posts/sample-news/').related.posts), ['/posts/undated-news/']);
+      assert.deepEqual(uniq(htmlPages.get('/products/sample-pump/').related.posts), ['/posts/sample-news/', '/posts/undated-news/']);
+      assert.ok(!htmlPages.get('/products/sample-pump/').tags.some(tag => tag.name === 'section' && tag.attrs['data-related'] === 'products'), 'empty related blocks are not rendered');
       assert.ok(htmlPages.has('/products/categories/pumps/') && sitemap.includes('/products/categories/pumps/'));
       assert.ok(htmlPages.get('/products/categories/pumps/').text.includes('Synthetic category introduction'));
       // Category content and SEO title come from the category detail (the list row has neither).

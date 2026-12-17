@@ -3,6 +3,9 @@
 // the headings their ids: headingOutline() for CMS HTML (src/lib/content/richtext.mjs), render().headings for local
 // Markdown. Wide screens only, sticky beside the article, the section being read highlighted; hidden below lg, as on
 // the reference site. The article page leaves it out when the body has no h2–h4.
+// The sticky column is at most the screen height below the header (--header-h: set it when the header is sticky): the
+// title stays, only the list scrolls, and the slot (share links) stays under the list, always visible. A short list
+// is followed directly by the slot. The highlighted item is kept inside the scrolling list.
 import { useUi } from '../i18n/ui.mjs';
 interface Props { items: { id: string; text: string; level: number }[]; locale: string; class?: string; }
 const { items, locale, class: className } = Astro.props;
@@ -10,11 +13,12 @@ const t = useUi(locale);
 const top = Math.min(...items.map(item => item.level));
 ---
 {items.length > 0 && <aside class:list={['max-lg:hidden', className]} data-article-outline>
-  <div class="sticky top-8 max-h-[calc(100dvh-4rem)] overflow-y-auto">
-    <p class="mb-3 font-semibold">{t.articles.toc}</p>
-    <nav aria-label={t.articles.tocLabel}><ol class="m-0 list-none p-0">
+  <div class="sticky top-[calc(var(--header-h,0px)+2rem)] flex max-h-[calc(100dvh-var(--header-h,0px)-4rem)] flex-col">
+    <p class="mb-3 shrink-0 font-semibold">{t.articles.toc}</p>
+    <nav class="min-h-0 overflow-y-auto overscroll-contain" aria-label={t.articles.tocLabel}><ol class="m-0 list-none p-0">
       {items.map(item => <li><a href={`#${item.id}`} class:list={['block border-l-2 border-slate-200 py-2 pr-2 text-sm text-muted no-underline hover:text-ink aria-[current=location]:border-brand aria-[current=location]:font-semibold aria-[current=location]:text-ink', item.level - top === 0 ? 'pl-3' : item.level - top === 1 ? 'pl-6' : 'pl-9']}>{item.text}</a></li>)}
     </ol></nav>
+    <div class="shrink-0 empty:hidden"><slot /></div>
   </div>
 </aside>}
 
@@ -24,17 +28,23 @@ const top = Math.min(...items.map(item => item.level));
   let controller: AbortController | undefined;
   const init = () => {
     controller?.abort();
-    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-article-outline] a'));
+    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-article-outline] nav a'));
     const headings = links.map(link => document.getElementById(decodeURIComponent(link.hash.slice(1))));
     if (!links.length) return;
     controller = new AbortController();
-    let frame = 0;
+    const nav = links[0].closest('nav')!;
+    let frame = 0, shown = -1;
     const update = () => {
       frame = 0;
       let current = 0;
       headings.forEach((heading, index) => { if (heading && heading.getBoundingClientRect().top <= 96) current = index; });
       if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) current = links.length - 1;
       links.forEach((link, index) => (index === current ? link.setAttribute('aria-current', 'location') : link.removeAttribute('aria-current')));
+      if (current !== shown) {
+        shown = current;
+        const item = links[current].getBoundingClientRect(), box = nav.getBoundingClientRect();
+        if (item.top < box.top || item.bottom > box.bottom) nav.scrollTop += item.top - box.top - box.height / 3;
+      }
     };
     const request = () => { if (!frame) frame = requestAnimationFrame(update); };
     window.addEventListener('scroll', request, { passive: true, signal: controller.signal });
