@@ -246,3 +246,16 @@ test('RXCMS post categories: own-language rows only; posts keep their category s
   assert.deepEqual(mapRXEntry(fixture.posts[0]).category, { slug: 'news', name: 'News' });
   assert.deepEqual(mapRXEntry(fixture.posts[0]).tags, ['Packaging', 'Pool care']);
 });
+
+test('article outline: heading ids and outline items come from one pass and match', async () => {
+  const { markdownHTML, headingOutline } = await import('../src/lib/content/richtext.mjs');
+  const { html, outline } = headingOutline(markdownHTML('## Q&A: *Pump* sizing\n\nText\n\n### Step 1–3\n\n## Q&A: Pump sizing\n\n#### Deep'));
+  assert.deepEqual(outline, [
+    { id: 'q-a-pump-sizing', text: 'Q&A: Pump sizing', level: 2 },
+    { id: 'step-1-3', text: 'Step 1–3', level: 3 },
+    { id: 'q-a-pump-sizing-2', text: 'Q&A: Pump sizing', level: 2 },
+    { id: 'deep', text: 'Deep', level: 4 },
+  ]);
+  for (const item of outline) assert.ok(html.includes(`<h${item.level} id="${item.id}">`), item.id);
+  assert.deepEqual(headingOutline(markdownHTML('Only text.')).outline, []);
+});

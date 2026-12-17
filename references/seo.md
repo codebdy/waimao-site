@@ -34,13 +34,27 @@
 
 - 主要内容在初始 HTML 可见；每页有清楚的主标题、独立 title / description、语义链接及合理标题层级。不要把固定字数当合格条件。
 - canonical 来自配置的生产域名和规范路径，而不是预览请求 Host；不携带追踪参数或 fragment。分页通常保留自己的 canonical，不一律指向第 1 页。
-- sitemap 只含希望索引的规范成功页面，排除 noindex、错误页、重定向和重复 URL；lastmod 使用真实修改时间或省略。
+- sitemap 只含希望索引的规范成功页面，排除 noindex、错误页、重定向和重复 URL；lastmod 使用真实修改时间或省略。完整标准和验收方法见下文「sitemap 完整性」。
 - 上线并开启收录后，引导用户验证 Google Search Console 并提交 sitemap；没有 Search Console 数据就不报告收录结论。
 - 整站是否允许搜索引擎抓取只由 robots.txt 一处控制（模板在 `src/pages/robots.txt.ts`，上线前关闭、上线时打开）；不要在页面壳、站点配置或其他代码里再放一个整站开关，两处开关容易一处开了另一处忘了。禁止抓取不等于保证不被索引（外链仍可能让网址出现在搜索结果里），真正不能公开的预览用平台访问控制。逐页 noindex（404、空列表、CMS 标记的条目）是单页属性，照常由页面输出。
 - robots.txt 控制抓取，不保证 URL 不被索引。需要爬虫读取 noindex 的公开页面不要同时 Disallow。私有预览优先用平台访问控制；robots 与 noindex 不是保密措施。
 - 不继承 Kingnod 的临时 Disallow 或“所有标签页 noindex”作为通用政策。分类/标签是否索引取决于独立价值和用户选择。
 - 单个页面不收录：RXCMS 站在内容或分类的 SEO 信息里设 robots（`noindex, follow`），分类暂时设不了时用 `site.config.mjs` 的 `noindexCategories` 兜底；什么时候该设、怎么设、怎么核对，见 [RXCMS 字段参考](rxcms-fields.md)「不收录怎么控制」。
 - 旧 URL 迁移要映射到实际对应页面，永久迁移用合适状态码；不存在页面返回真实 404/410，不能把错误页用 200 输出。模板用 `config/redirects.mjs` 一份清单生成 Cloudflare `public/_redirects` 与 Vercel `vercel.json` 的 301（构建前 `--check` 防止漏提交）；上线后仍要实际请求旧地址，确认状态码和目标。
+
+## sitemap 完整性
+
+逐条检查，每条后面注明依据（谷歌官方 = Google Search Central 的 Sitemaps 文档；参考站 = kingnod-v2 `src/lib/site-paths.ts` 的 `sitemapEntries` 与 `src/pages/sitemap.xml.ts`；本 skill = 本文件与 [urls](urls.md)、starter 实现）：
+
+1. **只收希望被搜索到的规范地址**：返回 200、canonical 指向自己、没有 noindex 的页面才收；404、跳转来源、站内搜索、标签页、空列表、CMS 设了 noindex 的条目和 `noindexCategories` 里的分类页都不收。（谷歌官方；本 skill）
+2. **地址写法与 canonical 逐字一致**：完整绝对网址、`site.config.mjs` 的正式域名（带不带 www 与 canonical 相同）、https、全站统一带尾斜杠、同一地址只出现一次。（谷歌官方：用完整绝对网址；本 skill：[urls](urls.md)）
+3. **每类页面都在**：首页；实际存在的固定页（关于、联系、隐私、条款等）；产品列表及它的每一页；可收录的产品分类页及每一页；产品页；文章列表及它的每一页（有文章时）；可收录的文章分类页及每一页；文章页；生成了的作者页。网站没有某类页面（例如没做文章分类页）时如实写明，不为凑齐另造页面。（参考站；本 skill）
+4. **与页面同源生成**：sitemap 从生成页面的同一份页面清单得出（starter 是 `src/data/catalog.ts` 的 `pageRoutes`，noindex 判断也只在那里做一次），不手写地址列表，页面增删时自动跟着变。（参考站；本 skill）
+5. **lastmod**：可选。写就只写真实修改时间（CMS 的 `updatedAt`，没有更新过可用发布时间），用 W3C 日期时间格式；拿不到真实时间就省略，不用构建时间冒充。参考站对产品页、文章页输出 `updatedAt`。changefreq、priority 不写，谷歌不读。（谷歌官方：lastmod 只在持续准确时采用，忽略 changefreq 和 priority；参考站）
+6. **格式合法**：UTF-8 的 XML，`urlset` 用 `http://www.sitemaps.org/schemas/sitemap/0.9` 命名空间，地址里的 `&` 等字符转义；单个文件不超过 50,000 个地址、未压缩 50MB，超过时拆分并用 sitemap 索引文件。（谷歌官方）
+7. **robots.txt 的 Sitemap 行**：开放收录时 robots.txt 写一行 `Sitemap: <正式域名>/sitemap.xml`（绝对网址）。上线前禁抓期间 starter 的 `robots.txt.ts` 只输出 `Disallow: /`、不写 Sitemap 行，sitemap 本身照常生成、照常按本标准验收，开放收录时 Sitemap 行随开关一起出现。（谷歌官方：可在 robots.txt 声明 sitemap；本 skill：starter `robots.txt.ts`）
+
+**验收**：构建后列出 `dist` 里全部 HTML 页，读每页的 robots meta 和 canonical，分成「应收」（无 noindex 且 canonical 指向自己，404 页除外）和「不应收」，再与 sitemap.xml 解析出的 loc 逐条对比：应收而没收的（漏收）、收了但不应收或没有生成的（多收）都必须为零，有例外逐条写明理由；按需渲染的页面（如站内搜索）不在 `dist` 里，单独确认它 noindex 且不在 sitemap。starter 的 `npm run test:builds` 在各构建变体里按这条比对。用 XML、HTML 解析器读取，不用正则。
 
 ## 多语言
 

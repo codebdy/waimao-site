@@ -12,6 +12,8 @@ import settings from '../../../site.config.mjs';
 import { Image, getImage } from 'astro:assets';
 import { render } from 'astro:content';
 import ContentBody from '../../components/ContentBody.astro';
+import ArticleOutline from '../../components/ArticleOutline.astro';
+import { headingOutline } from '../../lib/content/richtext.mjs';
 import { localShare } from '../../lib/share';
 import { notInBody } from '../../lib/body-images';
 export const prerender = true;
@@ -23,13 +25,18 @@ const url = canonicalUrl(postPath(post.slug, locale), settings.site);
 const localImages = post.images ?? [];
 const shownImages = notInBody(localImages, post.localEntry?.body);
 const optimized = await Promise.all(localImages.map(image => getImage({ src: image.src, width: Math.min(960, image.src.width), format: image.src.format === 'svg' ? 'svg' : 'webp', quality: 80 })));
-const Content = post.localEntry ? (await render(post.localEntry)).Content : null;
+const rendered = post.localEntry ? await render(post.localEntry) : null;
+const Content = rendered?.Content ?? null;
 const htmlLang = i18n.locales.find(item => item.code === locale)!.htmlLang;
 // Byline links only to an author page that is actually generated (default language, member signed a post there).
 const authorUrl = post.author && authors.some(author => author.id === post.author!.id) ? authorPath(post.author.id) : null;
 const imageUrls = [...(post.cover ? [post.cover.url] : []), ...optimized.map(image => canonicalUrl(image.src, settings.site))];
 // Inquiry cards and body links store the default /contact/ path; point them at this language's contact page.
-const bodyHtml = post.contentHtml?.replaceAll(`href="${CONTACT_PATH}"`, `href="${contactPath(locale)}"`);
+const cms = headingOutline(post.contentHtml?.replaceAll(`href="${CONTACT_PATH}"`, `href="${contactPath(locale)}"`) ?? '');
+const bodyHtml = cms.html;
+// Outline from the same render as the body headings: Astro's heading ids for local Markdown, headingOutline() for CMS HTML.
+const outline = rendered ? rendered.headings.filter(heading => heading.depth >= 2 && heading.depth <= 4 && heading.text)
+  .map(heading => ({ id: heading.slug, text: heading.text, level: heading.depth })) : cms.outline;
 const dateLabel = (value: string) => new Intl.DateTimeFormat(htmlLang, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(value));
 // Breadcrumb: Home › Posts › Category (only when this language generates that category's archive) › Post.
 const categoryHref = postCategoryPath(post.category?.slug, locale);
@@ -62,7 +69,9 @@ const schema = [
       {crumbs.map((crumb, index) => <li>{index > 0 && <span aria-hidden="true">› </span>}{crumb.href ? <a class="underline" href={crumb.href}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</li>)}
     </ol></nav>
   </PageHeader>
-  <Container class="section content-body">
+  <Container class:list={['section', outline.length > 0 && 'lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-12']}>
+    <ArticleOutline items={outline} locale={locale} class="lg:self-stretch" />
+    <div class="content-body min-w-0">
     {(post.author || post.publishedAt) && <p class="mb-4 text-sm text-slate-600">
       {post.author && (authorUrl ? <a class="underline" href={authorUrl} rel="author">{post.author.name}</a> : <span>{post.author.name}</span>)}
       {post.author && post.publishedAt && ' · '}
@@ -80,5 +89,6 @@ const schema = [
       const href = postTagPath(tag, locale);
       return <li class="rounded-full border px-3 py-1 text-sm">{href ? <a href={href} rel="tag">{tag}</a> : tag}</li>;
     })}</ul> : null}
+    </div>
   </Container>
 </SiteLayout>

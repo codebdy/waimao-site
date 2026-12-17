@@ -36,6 +36,30 @@ export function plainText(value = '') {
   return text.split(' ').filter(Boolean).join(' ').trim();
 }
 
+/**
+ * Article outline: gives every body heading (h2–h4) an id and lists the same headings, in one pass, so outline links
+ * and heading ids cannot disagree (kingnod-v2: outline from the body render, rehype-slug). Input is cleanHTML /
+ * markdownHTML output, whose headings carry no attributes. Duplicate texts get -2, -3 ….
+ * @returns {{ html: string, outline: { id: string, text: string, level: number }[] }}
+ */
+export function headingOutline(html = '') {
+  const outline = [];
+  const used = new Set();
+  const withIds = String(html).replace(/<h([2-4])>([\s\S]*?)<\/h\1>/g, (match, level, inner) => {
+    let text = '';
+    new Parser({ ontext: chunk => { text += chunk; } }, { decodeEntities: true }).end(inner);
+    text = text.replace(/\s+/g, ' ').trim();
+    if (!text) return match;
+    const base = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'section';
+    let id = base;
+    for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
+    used.add(id);
+    outline.push({ id, text, level: Number(level) });
+    return `<h${level} id="${id}">${inner}</h${level}>`;
+  });
+  return { html: withIds, outline };
+}
+
 export function markdownHTML(value = '') {
   // Markdown only: do not compile executable MDX from remote content.
   return cleanHTML(marked.parse(String(value), { async: false }));

@@ -28,6 +28,7 @@
 | `.gitignore` | 用 starter 的文件，或把缺的条目合并进去 | `.vercel`、`.astro` 等构建产物被提交，提交列表出现几百个文件 | `tests/gitignore.test.mjs` |
 | 服务端打包 | 复制 starter `astro.config.mjs` 的 `bundleServerDeps()` 插件：只在构建时设 `ssr.noExternal: ['sanitize-html', 'htmlparser2']` | 不设：本机 Node 能 `require()` ES 模块所以正常，Vercel 函数运行时报 `ERR_REQUIRE_ESM`，全站 500。直接写进 `vite.ssr` 让开发时也生效：本地预览报 `require is not defined` | `tests/deployment.test.mjs` |
 | 询盘表单 | 按 [inquiry](inquiry.md)「表单字段」只用 name、email、mobile、company、message | 自加的字段后端不保存，或要拼进留言 | `tests/inquiry.test.mjs`（starter 表单）；自写的 server 路由按同一约定写测试 |
+| 文章大纲 | 复制 starter 的 `src/components/ArticleOutline.astro` 和 `richtext.mjs` 的 `headingOutline()`，文章页按下文「路由与内容」接入 | 文章页没有目录，长文难以浏览（kingnodglass 2026-12-17 上线后才发现） | `tests/content.test.mjs`（`headingOutline`）、`tests/build-fixtures.mjs`（大纲与正文小标题逐条一致） |
 
 补齐后跑 `npm test`、`astro check` 和构建；server 模式再按 [verification](verification.md) 用关闭 require(esm) 的 Node 运行一次构建产物。
 
@@ -91,6 +92,7 @@
 - 静态站主要内容取数失败应令构建失败，保留上次成功部署；不要把网络错误当成空产品列表发布。
 - SSR 明确不存在才返回 404；临时上游错误返回适当 5xx 并避免缓存错误。重试有上限，非幂等表单提交不盲目重试。
 - CMS 富文本使用合适解析器和 HTML 清理规则，不能直接信任外部 script 或事件属性。普通文本用框架转义。
+- **文章页必须有大纲**（目录，对齐参考站 kingnod-v2）：由正文 h2–h4 生成，条目和小标题的锚点 id 出自同一次渲染（CMS HTML 用 `headingOutline()`，本地 Markdown 用 `render()` 返回的 `headings`），不另写一份标题清单；宽屏放在正文旁并吸顶，滚动时高亮当前小节，点击跳到对应小节；窄屏不显示；没有小标题的文章不出大纲、版式退回单栏。starter 的 `src/components/ArticleOutline.astro` 是现成实现，样式用 Tailwind 工具类，脚本只做当前小节高亮并按「页面过渡」的规则写。页头吸顶的站给正文小标题加 `scroll-margin-top`，跳转后标题不被页头挡住。
 - 搜索按上文「站内搜索」实现；不把 CMS 访问令牌交给浏览器。未开启搜索时不显示搜索入口。
 - 静态询盘连接已确认的外部接口/表单服务；需要同域处理器时单独设计函数，说明这不再是完全无运行时的部署，不擅自改变全站渲染模式。
 

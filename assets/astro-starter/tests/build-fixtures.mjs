@@ -35,13 +35,15 @@ async function allFiles(directory) {
 }
 
 function inspectHTML(html) {
-  const tags = [], graph = [], switchLinks = [], text = [];
-  let json = null, inSwitcher = false, inScript = false;
+  const tags = [], graph = [], switchLinks = [], text = [], outline = [];
+  let json = null, inSwitcher = false, inScript = false, inOutline = false;
   new Parser({
     onopentag(name, attrs) {
       tags.push({ name, attrs });
       if (name === 'nav' && 'data-language-switcher' in attrs) inSwitcher = true;
       if (name === 'a' && inSwitcher) switchLinks.push(attrs);
+      if (name === 'aside' && 'data-article-outline' in attrs) inOutline = true;
+      if (name === 'a' && inOutline) outline.push(attrs.href);
       if (name === 'script') inScript = true;
       if (name === 'script' && attrs.type === 'application/ld+json') json = '';
     },
@@ -50,9 +52,10 @@ function inspectHTML(html) {
       if (name === 'script' && json !== null) { graph.push(...JSON.parse(json)['@graph']); json = null; }
       if (name === 'script') inScript = false;
       if (name === 'nav') inSwitcher = false;
+      if (name === 'aside') inOutline = false;
     },
   }).end(html);
-  return { tags, graph, switchLinks, text: text.join(' ') };
+  return { tags, graph, switchLinks, outline, text: text.join(' ') };
 }
 
 try {
@@ -212,6 +215,9 @@ globalThis.fetch = async input => {
       if (['sample-component', 'sample-pump', 'sample-valve', 'untranslated-component', 'muster-bauteil-für-pumpen'].some(slug => pagePath === `${prefix}/products/${encodeURIComponent(slug)}/`)) assert.ok(product, `${file}: Product missing`);
       const isArticlePage = relative(join(work, 'dist/posts'), file) === join('sample-news', 'index.html') || relative(join(work, 'dist/posts'), file) === join('undated-news', 'index.html');
       if (isArticlePage) assert.ok(article, `${variant}: Article missing`);
+      // Article outline: one link per body heading (h2–h4), in order, each pointing at that heading's id.
+      if (article) assert.deepEqual(page.outline, tags.filter(tag => ['h2', 'h3', 'h4'].includes(tag.name)).map(tag => `#${tag.attrs.id}`), `${file}: outline and headings differ`);
+      if ((variant === 'rxcms' && pagePath === '/posts/sample-news/') || pagePath === '/posts/local-guide/') assert.ok(page.outline.length > 0, `${file}: outline missing`);
       if (product || article) {
         const entity = product || article;
         const page = graph.find(node => node['@type'] === 'WebPage');
@@ -483,6 +489,15 @@ globalThis.fetch = async input => {
       const expectedPaths = [...htmlPages.keys()].filter(path => path !== '/404.html' && !path.includes('/posts/tags/') && (variant === 'markdown' || !path.endsWith('/posts/')));
       assert.deepEqual(locations.sort(), expectedPaths.map(path => new URL(path, config.site).href).sort());
     }
+    // Every variant: sitemap = the built pages without noindex whose canonical is themselves (references/seo.md
+    // "sitemap 完整性"): nothing missing, nothing extra.
+    const sitemapLocs = []; let inSitemapLoc = false;
+    new Parser({ onopentag(name) { inSitemapLoc = name === 'loc'; }, ontext(text) { if (inSitemapLoc) sitemapLocs.push(text); }, onclosetag() { inSitemapLoc = false; } }, { xmlMode: true }).end(await readFile(join(work, 'dist/sitemap.xml'), 'utf8'));
+    const indexable = [...htmlPages].filter(([, page]) => !/noindex/.test(page.tags.find(tag => tag.name === 'meta' && tag.attrs.name === 'robots')?.attrs.content ?? '')
+      && page.tags.find(tag => tag.name === 'link' && tag.attrs.rel === 'canonical')?.attrs.href).map(([path]) => new URL(path, config.site).href);
+    for (const [path, page] of htmlPages) { const canonical = page.tags.find(tag => tag.name === 'link' && tag.attrs.rel === 'canonical')?.attrs.href; if (canonical) assert.equal(canonical, new URL(path, config.site).href, `${path}: canonical is not self`); }
+    assert.deepEqual([...sitemapLocs].sort(), indexable.sort(), `${variant}: sitemap and indexable built pages differ`);
+    assert.equal(new Set(sitemapLocs).size, sitemapLocs.length, `${variant}: duplicate sitemap entries`);
     if (variant === 'inquiry-cloudflare') assert.deepEqual(JSON.parse(await readFile(join(work, 'dist/_routes.json'))).include, ['/api/inquiry']);
     if (variant.startsWith('inquiry-')) {
       const endpoint = variant === 'inquiry-vercel' ? 'api/inquiry.js' : 'functions/api/inquiry.js';
