@@ -44,6 +44,10 @@ starter 中 `site.config.mjs` 持久保存 `output`（static/server）和 `deplo
 4. 通过平台 secret / bindings 配置运行时凭据。构建期密钥与运行时密钥分开核对，不能假定配置一边就会同步另一边。
 5. 当前适配器配置与 Node API 兼容性必须核实。只用标准 fetch 的内容层更容易迁移；文件系统写入、邮件 SDK、图片服务、KV/D1 等需要逐项适配。
 
+## 正式域名与跳转
+
+不带 www 与带 www、http 与 https 只能有一个正式地址（`site.config.mjs` 的 `site`），其余一跳 301 过去并保留路径。这在平台后台设置（Cloudflare：SSL/TLS 打开 Always Use HTTPS，加一条覆盖 http 和 https 的跳转规则；Vercel：域名设置里把另一个域名设为跳转），不在网站代码里做。开放收录前按 [verification](verification.md)「开放收录」逐项实测。
+
 ## 切换流程
 
 保持业务页面不变，修改 deployTarget（及必要的构建变量）。如果只是换平台，保留 output。安装所需 server 适配器并更新锁文件；迁移运行时 bindings、密钥、域名、构建钩子、重定向和 headers。做目标构建与预览验收后再切 DNS，保留原部署用于回滚。项目 README 更新为当前实际配置。
