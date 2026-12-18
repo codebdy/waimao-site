@@ -30,7 +30,7 @@ starter 中 `site.config.mjs` 持久保存 `output`（static/server）和 `deplo
 | 构建期变量 | Cloudflare Pages：Settings → Variables and Secrets（构建同样读这里）；Cloudflare Workers：Settings → Build → Variables and secrets；Vercel：Environment Variables | 构建时从 CMS 拉内容生成页面（`RXCMS_API_BASE`、`RXCMS_SITE_KEY`，WordPress 同理），以及 `SITE_OUTPUT`、`DEPLOY_TARGET` 覆盖 | 构建失败，或构建出来的页面没有 CMS 内容 |
 | 运行时变量（Secret） | Cloudflare Pages：Settings → Variables and Secrets，Production（和要用的 Preview）；Cloudflare Workers：Worker → Settings → Variables and Secrets，类型选 Secret；Vercel：Environment Variables（同一处，勾上 Production） | 访问时才运行的站内搜索（`RXCMS_API_BASE`、`RXCMS_SITE_KEY`）与询盘接口（`RXCMS_API_BASE`、`RXCMS_FORM_KEY`、`TURNSTILE_SECRET_KEY`、`INQUIRY_ALLOWED_ORIGINS`，可选 `RXCMS_FORM_NAME`，见 [inquiry](inquiry.md)） | 构建成功、静态页正常，所以不容易发现；线上搜索返回 503，询盘接口返回 503 `inquiry_not_configured` |
 
-Workers 上运行时变量要选 Secret：后台加的明文（Text）变量会在下一次 `wrangler deploy` 时被删掉（wrangler.jsonc 写了 `"keep_vars": true` 的除外，starter 示例已带）。部署后按 SKILL.md 发布步骤运行 `npm run check:live` 实测。
+Workers 的运行时变量配在 Worker 设置页最顶上的「运行时变量和密钥」（Variables and Secrets）一节，不是下面「构建」（Build）区块里、API 令牌旁边那块同名的「变量和机密」：配在后者只影响构建，运行时仍读不到（用户曾配错在这里）。Workers 上运行时变量要选 Secret：后台加的明文（Text）变量会在下一次 `wrangler deploy` 时被删掉（wrangler.jsonc 写了 `"keep_vars": true` 的除外，starter 示例已带）。部署后按 SKILL.md 发布步骤运行 `npm run check:live` 实测。
 
 **上线前先在本地运行时实测**（Cloudflare Workers server）：
 
