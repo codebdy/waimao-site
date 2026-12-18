@@ -56,7 +56,7 @@ RXCMS 后台各类内容有哪些字段、公开接口返回哪些、网站模�
 | faqs | 常见问答，仅详情 | 否 | 产品页 FAQ 区块 + FAQPage 结构化数据，按 `seqValue` 排序，问答缺一不显示 | 能：「FAQs」区块（「问题」「答案」） | `faqs` |
 | category | `{ id, slug, name }` | 否 | 面包屑与分类页归属 | 能：「分类」 | `category`（分类 slug） |
 | relatedSlugs | 关联产品 slug 数组，仅详情或 `withContent` | 否 | 产品页底部关联产品链接（按本语言同 slug 找） | 能：「关联产品」 | `relatedSlugs` |
-| schemaJson | 原生 JSON-LD | 否 | 保留但不输出（见 [rxcms](rxcms.md)「实施与验收」） | 能：「结构化数据（可选）」 | `schemaJson` |
+| schemaJson | 原生 JSON-LD | 否 | 并入页面结构化数据，页面自己的字段优先（`src/lib/seo.mjs` mergeSchema，见 [rxcms](rxcms.md)「实施与验收」） | 能：「结构化数据（可选）」 | `schemaJson` |
 | seqValue | 排序数字 | 否 | 不读字段本身；列表顺序就是接口顺序（`seqValue` 升序，再按更新时间倒序） | 能：「顺序」 | — |
 | featured | 特色推荐 | 否 | 不读 | 能：「特色推荐」开关 | — |
 | showInNavMenu | 显示在菜单 | 否（接口不返回） | 不读 | 能：「显示在菜单」开关 | — |
@@ -103,7 +103,7 @@ RXCMS 后台各类内容有哪些字段、公开接口返回哪些、网站模�
 | publishedAt / updatedAt / createdAt | 时间 | 自动或发布时写 | 文章页日期与结构化数据 | 不能（发布时自动） | 发布时写 `publishedAt` |
 | seqValue | 排序 | 否（接口不返回） | 不读；列表顺序就是接口顺序（置顶优先，再按 `seqValue` 倒序、发布时间倒序） | 能：「顺序」 | — |
 | pinToTop | 置顶 | 否（接口不返回） | 同上 | 能：「置顶」 | — |
-| schemaJson | 原生 JSON-LD | 否 | 保留但不输出 | 能：「结构化数据（可选）」 | `schemaJson` |
+| schemaJson | 原生 JSON-LD | 否 | 并入页面结构化数据，页面自己的字段优先 | 能：「结构化数据（可选）」 | `schemaJson` |
 | status | 发布状态 | 否 | 接口只给已发布且未删除的文章 | 能：发布 / 下架按钮 | 默认发布，`--draft` 写草稿 |
 | meta | 页面 SEO 信息，见第三节 | 否 | 见第三节 | 部分，见第三节 | `seo` |
 

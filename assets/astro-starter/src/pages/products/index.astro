@@ -7,6 +7,8 @@ import PageHeader from '../../components/PageHeader.astro';
 import Container from '../../components/Container.astro';
 import ProductCard from '../../components/ProductCard.astro';
 import ContentBody from '../../components/ContentBody.astro';
+import Pagination from '../../components/Pagination.astro';
+import CategoryContent from '../../components/CategoryContent.astro';
 import { pageRoutes, categoryMenu, productListPath, productPath, homePath, type PageRoute } from '../../data/catalog';
 import { i18n } from '../../i18n/config.mjs';
 import { useUi } from '../../i18n/ui.mjs';
@@ -19,7 +21,7 @@ const { locale = i18n.defaultLocale } = Astro.props;
 const route = Astro.props.route ?? pageRoutes.find(page => page.kind === 'products' && page.locale === locale && page.list?.page === 1)!;
 const { page, pages, products, category, listPath } = route.list!;
 const t = useUi(locale);
-const firstImage = products.findIndex(product => product.images?.length);
+const firstImage = products.findIndex(product => product.images?.length || product.media?.some(media => media.type === 'image'));
 const pageLabel = t.products.page.replace('{n}', String(page));
 // Page n >= 2 gets its page number in title and description so it never duplicates page 1.
 const paged = (text: string) => page === 1 ? text : `${text} — ${pageLabel}`;
@@ -42,8 +44,7 @@ const schema = [
   { '@type': 'BreadcrumbList', '@id': `${url}#breadcrumb`, itemListElement: crumbs.map((crumb, index) => ({ '@type': 'ListItem',
     position: index + 1, name: crumb.name, item: crumb.href ? canonicalUrl(crumb.href, settings.site) : url })) },
 ];
-const numbers = Array.from({ length: pages }, (_, index) => index + 1);
-// Category introduction on page 1 only: local Markdown body or RXCMS category content.
+// Category body on page 1 only, under a page-built H2: local Markdown body or RXCMS category content.
 const Intro = page === 1 && category?.localEntry ? (await render(category.localEntry)).Content : null;
 ---
 <SiteLayout locale={locale} title={title} fullTitle={category?.localEntry && page === 1 ? category.seoTitle : undefined} description={description} schema={schema} noindex={route.noindex}>
@@ -56,12 +57,9 @@ const Intro = page === 1 && category?.localEntry ? (await render(category.localE
     <li><a class="underline" href={productListPath(locale)} aria-current={!category ? 'page' : undefined}>{t.products.all}</a></li>
     {menu.map(item => <li><a class="underline" href={item.path} aria-current={item.list!.category?.slug === category?.slug ? 'page' : undefined}>{item.list!.category!.title}</a></li>)}
   </ul></nav></Container>}
-  <section class="section" aria-label={t.products.catalog}><Container class="grid gap-6 md:grid-cols-2">{products.map((product, index) => <ProductCard product={product} locale={locale} priority={index === firstImage} />)}</Container></section>
-  {pages > 1 && <Container class="pb-12"><nav aria-label={t.products.pagination}><ul class="flex flex-wrap items-center gap-4">
-    {page > 1 && <li><a class="underline" rel="prev" href={listPath(page - 1)}>{t.products.previous}</a></li>}
-    {numbers.map(n => <li>{n === page ? <span aria-current="page">{n}</span> : <a class="underline" href={listPath(n)} aria-label={t.products.page.replace('{n}', String(n))}>{n}</a>}</li>)}
-    {page < pages && <li><a class="underline" rel="next" href={listPath(page + 1)}>{t.products.next}</a></li>}
-  </ul></nav></Container>}
-  {Intro && <Container class="pb-12"><ContentBody class="content-body" locale={locale}><Intro /></ContentBody></Container>}
-  {page === 1 && !Intro && category?.contentHtml && <Container class="pb-12"><div class="content-body" set:html={category.contentHtml} /></Container>}
+  <section class="section" aria-label={t.products.catalog}><Container class="grid gap-6 md:grid-cols-2">{products.length ? products.map((product, index) => <ProductCard product={product} locale={locale} priority={index === firstImage} />) : <p class="text-muted">{t.products.empty}</p>}</Container></section>
+  {pages > 1 && <Container class="pb-12"><Pagination page={page} pages={pages} href={listPath} label={t.products.pagination} locale={locale} /></Container>}
+  {page === 1 && category && <CategoryContent title={t.products.categoryContent.replace('{name}', category.title)} html={category.contentHtml}>
+    {Intro && <ContentBody class="content-body" locale={locale}><Intro /></ContentBody>}
+  </CategoryContent>}
 </SiteLayout>

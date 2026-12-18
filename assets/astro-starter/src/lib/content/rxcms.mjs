@@ -50,13 +50,19 @@ export function stableMedia(item) {
   const media = item?.media ?? item;
   const file = media?.file;
   if (!file) return null;
-  const raw = file.url || file.original || file.large || file.medium || file.thumbnail;
+  // Videos (kingnod-v2 ProductDetail): the transcoded stream (transformVideo, HLS) when there is one, and the CMS
+  // thumbnail as poster.
+  const video = String(media.mediaType || '').toLowerCase() === 'video' || String(file.mimeType || '').startsWith('video/');
+  const raw = (video && file.transformVideo) || file.url || file.original || file.large || file.medium || file.thumbnail;
   if (!raw) return null;
   const url = apiBase(raw, 'Media URL');
+  let poster = '';
+  if (video && file.thumbnail) try { poster = apiBase(file.thumbnail, 'Media URL').href; } catch { /* no poster */ }
   // apiBase rejects query strings conservatively, including expiring signed URLs.
   // Reviewed stable transformed URLs may be supported by a site-specific adapter.
   // A file name is not alternative text; keep it only as a download label.
-  return { url: url.href, alt: plainText(item?.altText || media.description || ''), name: plainText(media.name || ''), type: media.mediaType || 'image' };
+  return { url: url.href, alt: plainText(item?.altText || media.description || ''), name: plainText(media.name || ''),
+    type: video ? 'video' : media.mediaType || 'image', ...(poster ? { poster } : {}) };
 }
 
 export function mapRXEntry(entry) {

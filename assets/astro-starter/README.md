@@ -32,7 +32,7 @@ content.source、output、deployTarget、inquiry.provider 四项独立。RXCMS �
 
 编辑 site.config.mjs 中已有字段：site 为实际正式根网址，name、description、language、email 为真实资料。当前只支持根域部署；子目录部署需另改链接、base 和 canonical。整站收录开关只有一处：`src/pages/robots.txt.ts` 里的 `allowIndexing`，默认 false（robots.txt 输出 `Disallow: /`，不让搜索引擎抓取演示内容）。补齐真实内容和隐私页、正式域名可访问后改成 true，robots.txt 才放行并列出 sitemap。它不是访问保护。个别页面不想被收录（404、空文章列表、CMS 里标了 noindex 的条目）由页面自己输出 noindex，与这个开关无关；某个分类页不想被收录而 CMS 里暂时设不了时，把它的 slug 写进 site.config.mjs 的 `noindexCategories`（按产品分类 products、文章分类 posts 分开写）。
 
-`public/favicon.svg` 和 `public/favicon.ico`（32、48 像素）是中性的占位小图标，上线前须替换成客户自己的图标。`npm run build` 结束时会检查基础页面（关于、联系、隐私、条款、404，按功能还有 thanks、搜索、500、410）与页面必备区块（大纲、分享、相关产品、相关文章），并打印交付前自查表，清单在 `config/base-pages.mjs`；永久下线的内容地址登记在 `config/removed.mjs`，改后运行 `npm run configure:inquiry` 生成 410 规则。可选 `ogImage` 默认为空；需要社交分享图时，填 public 下的路径（例如 `/share.jpg`，不写 public 前缀）或完整 HTTPS 图片地址。路径会按 `site` 域名生成绝对地址；不填就不输出 og:image 或大图卡片标签，没有默认分享图。文章和产品详情包含面包屑结构化数据；文章只使用已有发布日期，产品只使用已有图片，不编造作者、价格或评价。
+`public/favicon.svg` 和 `public/favicon.ico`（32、48 像素）是中性的占位小图标，上线前须替换成客户自己的图标。`npm run build` 结束时会检查基础页面（关于、联系、隐私、条款、404，按功能还有 thanks、搜索、500、410）与页面必备区块（大纲、分享、相关产品、相关文章），并打印交付前自查表，清单在 `config/base-pages.mjs`；永久下线的内容地址登记在 `config/removed.mjs`，改后运行 `npm run configure:inquiry` 生成 410 规则。可选 `ogImage` 默认为空；需要社交分享图时，填 public 下的路径（例如 `/share.jpg`，不写 public 前缀）或完整 HTTPS 图片地址。路径会按 `site` 域名生成绝对地址；不填就不输出 og:image，Twitter/X 卡片降为不带图的 summary，没有默认分享图（模板不自带品牌图，客户有首页主图时填它）。文章页的 og:type 为 article，并输出 author、publisher。文章和产品详情包含面包屑结构化数据；文章只使用已有发布日期，产品只使用已有图片，不编造作者、价格或评价。
 
 ```js
 output: 'static',
@@ -41,7 +41,7 @@ content: { source: 'local', locale: 'en' },
 inquiry: { provider: 'none', turnstileSiteKey: '' },
 ```
 
-本地产品与文章用 Markdown 管理，分别放在 src/content/products/ 和 src/content/articles/，由 Astro 内容集合和 src/data/catalog.ts 读取。source=rxcms 时，在本地 .env 或平台构建环境设置 RXCMS_API_BASE（服务 origin）、RXCMS_SITE_KEY；通过分页 API 读取产品、文章和分类，生成产品与文章（`/posts/`）的页面。失败中止构建，不回退演示内容。媒体需稳定 HTTPS URL，当前保守拒绝带查询参数的媒体链接；富文本只支持安全 Markdown 子集，不执行 MDX。相关产品按 relatedSlugs 映射，schemaJson 保留供人工核对后合并，未自动覆盖默认 Product schema。
+本地产品与文章用 Markdown 管理，分别放在 src/content/products/ 和 src/content/articles/，由 Astro 内容集合和 src/data/catalog.ts 读取。source=rxcms 时，在本地 .env 或平台构建环境设置 RXCMS_API_BASE（服务 origin）、RXCMS_SITE_KEY；通过分页 API 读取产品、文章和分类，生成产品与文章（`/posts/`）的页面。失败中止构建，不回退演示内容。媒体需稳定 HTTPS URL，当前保守拒绝带查询参数的媒体链接；富文本只支持安全 Markdown 子集，不执行 MDX。相关产品按 relatedSlugs 映射；schemaJson 并入页面结构化数据（`src/lib/seo.mjs` 的 mergeSchema，同 kingnod-v2）：与页面同类的节点（Organization、WebSite、WebPage、Article、Product、FAQPage）合进页面节点，名称、网址、描述、图片、作者、日期等页面自己的字段始终以页面为准，其他节点追加。Cloudflare Images（imagedelivery.net）的图片按显示宽度输出 srcset（`src/lib/cms-image.mjs`，需在 Cloudflare Images 打开 flexible variants），其他图片地址原样输出。
 
 source=wordpress 时，配置 WORDPRESS_API_BASE（以 /wp-json/ 结尾）；需认证时成对配置 WORDPRESS_USERNAME、WORDPRESS_APPLICATION_PASSWORD。实验客户端仅把标准 posts 渲染到 Articles，产品为空；pages 客户端未连前端路由。产品插件、媒体展示、内链改写、多语言和交互插件需额外适配。WordPress 后台继续运行在其原 PHP/数据库宿主。
 

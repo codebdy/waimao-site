@@ -2,10 +2,12 @@
 // Article card: the article list, and the "Related articles" row on article and product pages.
 // heading: h2 in the list, h3 under a section heading.
 import { postPath, type Post } from '../data/catalog';
+import { cmsImage } from '../lib/cms-image.mjs';
 interface Props { post: Post; locale?: string; heading?: 'h2' | 'h3'; }
 const { post, locale, heading: Heading = 'h2' } = Astro.props;
+const cover = cmsImage(post.cover?.url, 'card');
 ---
 <article class="flex flex-col gap-4 sm:flex-row">
-  {post.cover && <img src={post.cover.url} alt={post.cover.alt} class="h-auto w-full rounded-lg sm:w-56" loading="lazy" decoding="async" />}
+  {post.cover && <img src={cover.src} srcset={cover.srcset} sizes={cover.srcset ? '(max-width: 639px) 92vw, 224px' : undefined} alt={post.cover.alt} class="h-auto w-full rounded-lg sm:w-56" loading="lazy" decoding="async" />}
   <div><Heading class="text-xl font-semibold"><a class="underline" href={postPath(post.slug, locale)}>{post.title}</a></Heading><p>{post.description}</p></div>
 </article>

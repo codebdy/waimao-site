@@ -8,7 +8,7 @@
       "meta": { "seoTitle": "Sample pump specifications", "seoDescription": "Synthetic SEO description" },
       "medias": [{ "altText": "Example pump", "media": { "mediaType": "image", "file": { "url": "https://media.example.com/pump.webp" } } }],
       "attachments": [{ "media": { "name": "Example datasheet", "mediaType": "file", "file": { "url": "https://media.example.com/datasheet.pdf" } } }],
-      "relatedSlugs": ["sample-valve"], "faqs": [{ "question": "Second question?", "answer": "Second answer.", "seqValue": 2 }, { "question": "Minimum order?", "answer": "One pallet.", "seqValue": 1 }], "schemaJson": { "@type": "Product", "name": "Sample pump" }, "category": { "slug": "pumps", "name": "Pumps" }
+      "relatedSlugs": ["sample-valve"], "faqs": [{ "question": "Second question?", "answer": "Second answer.", "seqValue": 2 }, { "question": "Minimum order?", "answer": "One pallet.", "seqValue": 1 }], "schemaJson": { "@type": "Product", "name": "Sample pump", "sku": "SP-1" }, "category": { "slug": "pumps", "name": "Pumps" }
     } },
     { "id": 102, "type": "product", "slug": "sample-valve", "locale": "en", "data": { "title": "Sample valve", "description": "A second fictional product.", "content": "Sample body", "relatedSlugs": [] } }
   ],

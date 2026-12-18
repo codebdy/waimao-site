@@ -29,6 +29,16 @@ a:focus-visible { outline: 3px solid var(--color-brand); outline-offset: 4px; }
 .content-body ul { list-style: disc; padding-inline-start: 1.5rem; }
 .content-body ol { list-style: decimal; padding-inline-start: 1.5rem; }
 .content-body a { text-decoration: underline; }
+/* The other elements a CMS body can hold (src/lib/content/richtext.mjs). */
+.content-body :where(h5, h6) { font-weight: 600; margin-block: 1.25rem 0.5rem; }
+.content-body blockquote { padding-inline-start: 1.25rem; border-inline-start: 3px solid var(--color-brand); font-style: italic; }
+.content-body hr { margin-block: 2.5rem; border: 0; border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+.content-body figure { margin-inline: 0; }
+.content-body :where(figure:not(.cta) > figcaption, caption) { margin-top: .5rem; font-size: .875rem; color: var(--color-muted); }
+.content-body caption { caption-side: bottom; text-align: start; }
+.content-body :not(pre) > code { padding: .1em .3em; border-radius: .25rem; background: var(--color-surface); font-size: .875em; }
+.content-body pre { overflow-x: auto; padding: 1rem 1.25rem; border-radius: .5rem; background: var(--color-surface); font-size: .9rem; line-height: 1.5; }
+.content-body iframe { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border: 0; border-radius: 0.5rem; }
 
 /* Inquiry card in CMS article bodies: <figure class="cta" data-cta="inquiry">, written by the RXCMS publisher. */
 .content-body figure.cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem;

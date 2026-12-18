@@ -51,6 +51,7 @@
 | 分享 | 文章页、产品页 | 有文章 / 有产品 | 五个平台，同 kingnod-v2 | 不依赖数据，应当每页都有 |
 | 相关产品 | 文章页、产品页 | 有文章 / 有产品 | [page-blueprints](page-blueprints.md)「相关产品与相关文章」，starter `src/lib/related.mjs` | 不渲染 |
 | 相关文章 | 文章页、产品页 | 有文章 / 有产品 | 同上 | 不渲染 |
+| 上一篇 / 下一篇 | 文章页 | 有文章 | 同分类列表（没有分类用全部文章）按列表顺序取前后一篇，同 kingnod-v2 EntryNeighbors；starter `entryNeighbors()` | 不渲染 |
 
 区块为空分两种情况，要分开处理：
 - **没做**：模板里没有这个组件。构建失败，必须补上。

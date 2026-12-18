@@ -261,7 +261,7 @@ test('article outline: heading ids and outline items come from one pass and matc
 });
 
 test('related products and articles follow the kingnod-v2 rules', async () => {
-  const { bodyLinks, productFinder, relatedProductsForPost, relatedProductsForProduct, relatedPosts, postsLinkingToProduct } = await import('../src/lib/related.mjs');
+  const { bodyLinks, productFinder, relatedProductsForPost, relatedProductsForProduct, relatedPosts, postsLinkingToProduct, entryNeighbors } = await import('../src/lib/related.mjs');
   assert.deepEqual(bodyLinks('<a href="/products/a/">a</a> [b](/de/products/b/) <a href="/products/categories/c/">c</a> <a href="https://x.com/products/d/#x">d</a>', 'products'), ['a', 'b', 'd']);
   const products = [
     { slug: 'a', category: { slug: 'c1' }, relatedSlugs: ['d', 'gone'] }, { slug: 'b', category: { slug: 'c2' } },
@@ -286,6 +286,11 @@ test('related products and articles follow the kingnod-v2 rules', async () => {
   assert.deepEqual(relatedPosts(posts[0], posts).map(p => p.slug), ['s', 'q', 'r']);
   assert.deepEqual(postsLinkingToProduct(products[0], posts, find).map(p => p.slug), ['r', 'p']);
   assert.deepEqual(postsLinkingToProduct(products[4], posts, find), []);
+  // Previous / next: neighbours in the post's category list, list order; no category: the whole list.
+  assert.deepEqual(Object.values(entryNeighbors(posts[1], posts)).map(p => p?.slug), [undefined, 's']);
+  assert.deepEqual(Object.values(entryNeighbors(posts[3], posts)).map(p => p?.slug), ['q', 'x']);
+  assert.deepEqual(Object.values(entryNeighbors({ slug: 'q' }, posts)).map(p => p?.slug), ['p', 'r']);
+  assert.deepEqual(entryNeighbors({ slug: 'gone' }, posts), {});
 });
 
 test('RXCMS_API_BASE is normalized once, as kingnod-v2 client.ts, for the build client and the runtime routes alike', async () => {
@@ -308,4 +313,19 @@ test('RXCMS_API_BASE is normalized once, as kingnod-v2 client.ts, for the build 
   }
   // Other base variables are not normalized this way.
   assert.equal(runtimeBase(`${origin}/rxcms`, 'INQUIRY_ALLOWED_ORIGINS').problem, 'invalid:INQUIRY_ALLOWED_ORIGINS:has_path');
+});
+
+test('body keeps hr, h5/h6, caption and platform video iframes; other iframes are dropped', async () => {
+  const { cleanHTML } = await import('../src/lib/content/richtext.mjs');
+  const html = cleanHTML('<hr><h5>a</h5><h6>b</h6><table><caption>c</caption></table><iframe src="https://www.youtube.com/embed/x" allowfullscreen onload="x()"></iframe><iframe src="https://evil.test/x"></iframe><iframe src="http://www.youtube.com/embed/y"></iframe>');
+  assert.match(html, /<hr \/><h5>a<\/h5><h6>b<\/h6><table><caption>c<\/caption><\/table>/);
+  assert.match(html, /<iframe src="https:\/\/www.youtube.com\/embed\/x" allowfullscreen loading="lazy"><\/iframe>/);
+  assert.doesNotMatch(html, /evil|onload|embed\/y/);
+});
+
+test('RXCMS video media: transcoded stream first, thumbnail as poster', () => {
+  const video = stableMedia({ altText: 'Line demo', media: { mediaType: 'video', file: { url: 'https://media.example.com/v.mp4',
+    transformVideo: 'https://stream.example.com/uid/manifest/video.m3u8', thumbnail: 'https://stream.example.com/uid/thumb.jpg' } } });
+  assert.deepEqual(video, { url: 'https://stream.example.com/uid/manifest/video.m3u8', alt: 'Line demo', name: '', type: 'video', poster: 'https://stream.example.com/uid/thumb.jpg' });
+  assert.equal(stableMedia({ mediaType: 'image', file: { url: 'https://media.example.com/a.jpg', thumbnail: 'https://media.example.com/t.jpg' } }).poster, undefined);
 });

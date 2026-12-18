@@ -214,13 +214,17 @@ globalThis.fetch = async input => {
       assert.equal(meta('og:site_name'), config.name);
       if (pagePath !== '/posts/local-guide/') { // that fixture page carries its own share image, checked below
         assert.equal(meta('og:image'), config.ogImage ? new URL(config.ogImage, config.site).href : undefined);
-        assert.equal(meta('twitter:card'), config.ogImage ? 'summary_large_image' : undefined);
+        assert.equal(meta('twitter:card'), config.ogImage ? 'summary_large_image' : 'summary');
       }
       const product = graph.find(node => node['@type'] === 'Product');
       const article = graph.find(node => node['@type'] === 'Article');
       if (['sample-component', 'sample-pump', 'sample-valve', 'untranslated-component', 'muster-bauteil-für-pumpen'].some(slug => pagePath === `${prefix}/products/${encodeURIComponent(slug)}/`)) assert.ok(product, `${file}: Product missing`);
       const isArticlePage = relative(join(work, 'dist/posts'), file) === join('sample-news', 'index.html') || relative(join(work, 'dist/posts'), file) === join('undated-news', 'index.html');
       if (isArticlePage) assert.ok(article, `${variant}: Article missing`);
+      // Article pages: og:type article with author and publisher meta (kingnod-v2 PostPage); every other page: website.
+      assert.equal(meta('og:type'), article ? 'article' : 'website', `${file}: og:type`);
+      if (article) assert.equal(meta('publisher'), config.name);
+      assert.equal(meta('twitter:title') !== undefined && meta('twitter:description') !== undefined, true, `${file}: twitter tags`);
       // Article outline: one link per body heading (h2–h4, the ones with an id; related-block headings have none), in order.
       if (article) assert.deepEqual(page.outline, tags.filter(tag => ['h2', 'h3', 'h4'].includes(tag.name) && 'id' in tag.attrs).map(tag => `#${tag.attrs.id}`), `${file}: outline and headings differ`);
       if ((variant === 'rxcms' && pagePath === '/posts/sample-news/') || pagePath === '/posts/local-guide/') assert.ok(page.outline.length > 0, `${file}: outline missing`);
@@ -257,7 +261,8 @@ globalThis.fetch = async input => {
         if (article) {
           assert.equal(article.headline, variant === 'markdown' ? (german ? 'Lokaler Ratgeber' : pagePath.includes('undated-guide') ? 'Undated guide' : 'Local guide') : variant === 'wordpress' ? 'Pumps & valves' : german ? 'Beispielnachricht' : 'Sample news');
           assert.equal(article.datePublished, page.url.includes('/undated-') ? undefined : variant === 'markdown' || german ? (variant === 'markdown' ? '2026-01-02T00:00:00.000Z' : '2026-01-02T00:00:00Z') : '2026-01-01T00:00:00Z');
-          assert.deepEqual(article.author, variant === 'rxcms' ? { '@type': 'Person', name: 'Sample Author', url: new URL('/authors/12/', config.site).href } : undefined);
+          assert.deepEqual(article.author, variant === 'rxcms' ? { '@type': 'Person', name: 'Sample Author', url: new URL('/authors/12/', config.site).href }
+            : { '@id': `${new URL('/', config.site).href}#organization` });
         }
         if (product) {
           if (config.content.source === 'local' && !pagePath.includes('untranslated-component')) {
@@ -269,7 +274,11 @@ globalThis.fetch = async input => {
       if (config.content.source === 'local') {
         // Template <Image> output (eager first image, srcset, sizes); images inside the Markdown body are Astro's own rendering.
         const bodyStart = tags.findIndex(tag => 'data-content-body' in tag.attrs);
-        const images = tags.filter((tag, i) => tag.name === 'img' && (bodyStart < 0 || i < bodyStart));
+        // Product cards without a picture show the neutral placeholder (data-placeholder), checked separately.
+        const images = tags.filter((tag, i) => tag.name === 'img' && !('data-placeholder' in tag.attrs) && (bodyStart < 0 || i < bodyStart));
+        for (const image of tags.filter(tag => tag.name === 'img' && 'data-placeholder' in tag.attrs)) {
+          assert.ok(image.attrs.src.startsWith('/_astro/') && image.attrs.alt === (german ? 'Produktbild folgt' : 'Product image coming soon'));
+        }
         for (const [index, image] of images.entries()) {
           const format = image.attrs.src.endsWith('.svg') ? 'svg' : 'webp';
           assert.ok(image.attrs.src.startsWith('/_astro/') && image.attrs.src.endsWith(`.${format}`));
@@ -320,6 +329,15 @@ globalThis.fetch = async input => {
       assert.ok(!htmlPages.get('/products/sample-pump/').tags.some(tag => tag.name === 'section' && tag.attrs['data-related'] === 'products'), 'empty related blocks are not rendered');
       assert.ok(htmlPages.has('/products/categories/pumps/') && sitemap.includes('/products/categories/pumps/'));
       assert.ok(htmlPages.get('/products/categories/pumps/').text.includes('Synthetic category introduction'));
+      // Category body under a page-built H2 (kingnod-v2 CategoryContent); posts: previous / next in the category list.
+      assert.ok(htmlPages.get('/products/categories/pumps/').text.includes('Pumps: range and specifications'));
+      assert.ok(htmlPages.get('/posts/categories/news/').text.includes('About News'));
+      const neighbours = path => htmlPages.get(path).tags.filter(tag => tag.name === 'a' && ['prev', 'next'].includes(tag.attrs.rel) && tag.attrs.href.startsWith('/posts/')).map(tag => `${tag.attrs.rel} ${tag.attrs.href}`);
+      assert.deepEqual(neighbours('/posts/sample-news/'), ['next /posts/undated-news/']);
+      assert.deepEqual(neighbours('/posts/undated-news/'), ['prev /posts/sample-news/']);
+      // RXCMS schemaJson joins the page's Product node; the page's own name stays.
+      const pump = htmlPages.get('/products/sample-pump/').graph.filter(node => node['@type'] === 'Product');
+      assert.equal(pump.length, 1); assert.equal(pump[0].name, 'Sample pump'); assert.equal(pump[0].sku, 'SP-1');
       // Category content and SEO title come from the category detail (the list row has neither).
       assert.equal(htmlPages.get('/products/categories/pumps/').graph.find(node => node['@type'] === 'WebPage').name, 'Sample pumps');
       // Exists in this language but has no live product: reachable, noindex, not in the sitemap.

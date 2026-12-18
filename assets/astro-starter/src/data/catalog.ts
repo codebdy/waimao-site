@@ -25,7 +25,7 @@ export interface Product {
   specifications: { label: string; value: string }[];
   contentHtml?: string;
   extraContentHtml?: string[];
-  media?: { url: string; alt: string; name?: string; type: string }[];
+  media?: { url: string; alt: string; name?: string; type: string; poster?: string }[];
   attachments?: { url: string; alt?: string; name?: string; type?: string }[];
   relatedSlugs?: string[];
   seoTitle?: string;
@@ -36,6 +36,8 @@ export interface Product {
   // language generates that category's page (see productCategoryPath).
   category?: { slug: string; name?: string } | null;
   noindex?: boolean;
+  /** RXCMS schemaJson: reviewed semantic fields merged into the page graph (src/lib/seo.mjs mergeSchema). */
+  schemaJson?: unknown;
 }
 
 export interface RemoteImage { url: string; alt: string; }
@@ -45,7 +47,7 @@ export interface Post {
   ogTitle?: string; ogDescription?: string; ogImage?: ImageMetadata | null;
   publishedAt?: string; updatedAt?: string; images?: { src: ImageMetadata; alt: string }[]; localEntry?: CollectionEntry<'articles'>;
   // RXCMS posts: native cover, localized tag names, byline member.
-  cover?: RemoteImage | null; tags?: string[]; author?: { id: number; name: string } | null; noindex?: boolean;
+  cover?: RemoteImage | null; tags?: string[]; author?: { id: number; name: string } | null; noindex?: boolean; schemaJson?: unknown;
   // Post category slug in this language; archive and breadcrumb link only when this language generates it.
   category?: { slug: string; name?: string } | null;
 }

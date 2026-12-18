@@ -1,0 +1,18 @@
+---
+// Previous / next article at the end of a post (kingnod-v2 EntryNeighbors): neighbours in the post's category list
+// (src/lib/related.mjs entryNeighbors), with the cover as a small thumbnail. Nothing when the post has no neighbour.
+import { postPath, type Post } from '../data/catalog';
+import { useUi } from '../i18n/ui.mjs';
+import { cmsImage } from '../lib/cms-image.mjs';
+interface Props { prev?: Post; next?: Post; locale: string; }
+const { prev, next, locale } = Astro.props;
+const t = useUi(locale);
+const items = [{ post: prev, rel: 'prev', label: t.articles.previous }, { post: next, rel: 'next', label: t.articles.next }]
+  .map(item => ({ ...item, thumb: item.post?.cover ? cmsImage(item.post.cover.url, 'thumb') : null }));
+---
+{(prev || next) && <nav class="mt-12 grid gap-4 sm:grid-cols-2" aria-label={t.articles.neighbors} data-entry-neighbors>
+  {items.map(({ post, rel, label, thumb }) => post && <a class:list={['flex items-center gap-3 rounded-lg border p-4', rel === 'next' && 'sm:col-start-2 sm:flex-row-reverse sm:text-right']} href={postPath(post.slug, locale)} rel={rel}>
+    {thumb && <img class="h-16 w-24 flex-none rounded object-cover" src={thumb.src} srcset={thumb.srcset} sizes={thumb.srcset ? '96px' : undefined} alt="" width="96" height="64" loading="lazy" decoding="async" />}
+    <span class="min-w-0"><small class="block text-sm text-muted">{label}</small><strong class="block font-semibold underline">{post.title}</strong></span>
+  </a>)}
+</nav>}

@@ -8,6 +8,8 @@ import PageHeader from '../../components/PageHeader.astro';
 import Container from '../../components/Container.astro';
 import ContentBody from '../../components/ContentBody.astro';
 import PostCard from '../../components/PostCard.astro';
+import Pagination from '../../components/Pagination.astro';
+import CategoryContent from '../../components/CategoryContent.astro';
 import { pageRoutes, categoryMenu, postListPath, postPath, homePath, type PageRoute } from '../../data/catalog';
 import { i18n } from '../../i18n/config.mjs';
 import { useUi } from '../../i18n/ui.mjs';
@@ -44,8 +46,7 @@ const schema = [
   { '@type': 'BreadcrumbList', '@id': `${url}#breadcrumb`, itemListElement: crumbs.map((crumb, index) => ({ '@type': 'ListItem',
     position: index + 1, name: crumb.name, item: crumb.href ? canonicalUrl(crumb.href, settings.site) : url })) },
 ];
-const numbers = Array.from({ length: pages }, (_, index) => index + 1);
-// Category introduction on page 1 only: local Markdown body or RXCMS category content.
+// Category body on page 1 only, under a page-built H2: local Markdown body or RXCMS category content.
 const Intro = page === 1 && category?.localEntry ? (await render(category.localEntry)).Content : null;
 ---
 <SiteLayout locale={locale} title={title} fullTitle={category?.localEntry && page === 1 ? category.seoTitle : undefined} description={description} schema={schema} noindex={route.noindex}>
@@ -54,18 +55,16 @@ const Intro = page === 1 && category?.localEntry ? (await render(category.localE
       {crumbs.map((crumb, index) => <li>{index > 0 && <span aria-hidden="true">› </span>}{crumb.href ? <a class="underline" href={crumb.href}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</li>)}
     </ol></nav>
   </PageHeader>
-  {menu.length > 0 && <Container class="pt-8"><nav aria-label={t.articles.categories}><ul class="flex flex-wrap gap-4">
-    <li><a class="underline" href={postListPath(locale)} aria-current={!category && !tag ? 'page' : undefined}>{t.articles.all}</a></li>
+  {/* Category navigation on the post list and category archives, not on tag archives (kingnod-v2 PostList). */}
+  {menu.length > 0 && !tag && <Container class="pt-8"><nav aria-label={t.articles.categories}><ul class="flex flex-wrap gap-4">
+    <li><a class="underline" href={postListPath(locale)} aria-current={!category ? 'page' : undefined}>{t.articles.all}</a></li>
     {menu.map(item => <li><a class="underline" href={item.path} aria-current={item.list!.category?.slug === category?.slug ? 'page' : undefined}>{item.list!.category!.title}</a></li>)}
   </ul></nav></Container>}
   <Container class="section space-y-6">
     {posts.length ? posts.map(post => <PostCard post={post} locale={locale} />) : <p>{t.articles.empty}</p>}
   </Container>
-  {pages > 1 && <Container class="pb-12"><nav aria-label={t.articles.pagination}><ul class="flex flex-wrap items-center gap-4">
-    {page > 1 && <li><a class="underline" rel="prev" href={listPath(page - 1)}>{t.products.previous}</a></li>}
-    {numbers.map(n => <li>{n === page ? <span aria-current="page">{n}</span> : <a class="underline" href={listPath(n)} aria-label={t.products.page.replace('{n}', String(n))}>{n}</a>}</li>)}
-    {page < pages && <li><a class="underline" rel="next" href={listPath(page + 1)}>{t.products.next}</a></li>}
-  </ul></nav></Container>}
-  {Intro && <Container class="pb-12"><ContentBody class="content-body" locale={locale}><Intro /></ContentBody></Container>}
-  {page === 1 && !Intro && category?.contentHtml && <Container class="pb-12"><div class="content-body" set:html={category.contentHtml} /></Container>}
+  {pages > 1 && <Container class="pb-12"><Pagination page={page} pages={pages} href={listPath} label={t.articles.pagination} locale={locale} /></Container>}
+  {page === 1 && category && <CategoryContent title={t.articles.categoryContent.replace('{name}', category.title)} html={category.contentHtml}>
+    {Intro && <ContentBody class="content-body" locale={locale}><Intro /></ContentBody>}
+  </CategoryContent>}
 </SiteLayout>

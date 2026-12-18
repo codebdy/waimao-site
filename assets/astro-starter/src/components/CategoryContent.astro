@@ -1,0 +1,15 @@
+---
+// Category body under a list, page 1 only (kingnod-v2 CategoryContent): local Markdown body (slot) or RXCMS category
+// content (html), in a section of its own under an H2 the page builds from the category name (never written in the
+// body). Nothing when the category has no body.
+import Container from './Container.astro';
+interface Props { title: string; html?: string; }
+const { title, html } = Astro.props;
+const slot = Astro.slots.has('default') ? await Astro.slots.render('default') : '';
+---
+{(slot.trim() || html?.trim()) && <section class="bg-surface py-12">
+  <Container>
+    <h2 class="text-2xl font-semibold">{title}</h2>
+    {slot.trim() ? <Fragment set:html={slot} /> : <div class="content-body" set:html={html} />}
+  </Container>
+</section>}

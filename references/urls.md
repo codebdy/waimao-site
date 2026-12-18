@@ -29,7 +29,7 @@ starter 把规则集中写在 `assets/astro-starter/src/lib/paths.mjs`，测试�
 ## 尾斜杠、分页、多语言前缀
 
 - **尾斜杠**：所有页面地址以 `/` 结尾，canonical、sitemap、站内链接、301 目标都一样。starter 在 `astro.config.mjs` 设 `trailingSlash: 'always'`，构建输出是目录形式（`dist/<路径>/index.html`，Astro 默认 `build.format: 'directory'`）。文件地址（`/sitemap.xml`、`/robots.txt`、`/files/x.pdf`）不加斜杠。kingnod-v2 没有设 `trailingSlash`，但 canonical、sitemap、`localizeHref` 都输出带斜杠的地址，并在 Vercel 边缘把缺斜杠的页面地址 301 到带斜杠的地址。
-- **分页**：第 1 页就是列表根地址；第 n 页（n≥2）是 `<根地址>page/<n>/`。产品总览、产品分类、文章列表、文章分类、文章标签全部用这一种写法（`listPageHref()`）。不生成 `/page/1/`。第 n 页的标题和描述加「Page n」，自引用 canonical，上一页、下一页、页码都是普通 `<a href>`。第 1 页按语言配对 hreflang；第 n 页各语言内容不同，不配对。每页条数是本地流程设置：`site.config.mjs` 的 `productsPerPage`（starter 默认 12）和 `postsPerPage`（starter 默认 9）；kingnod-v2 是产品 6、文章 9。
+- **分页**：第 1 页就是列表根地址；第 n 页（n≥2）是 `<根地址>page/<n>/`。产品总览、产品分类、文章列表、文章分类、文章标签全部用这一种写法（`listPageHref()`）。不生成 `/page/1/`。第 n 页的标题和描述加「Page n」，自引用 canonical，上一页、下一页、页码都是普通 `<a href>`；同 kingnod-v2，页码最多显示 5 个位置（首页、末页、当前页必显示，其余折成「…」），在第一页和最后一页时上一页 / 下一页留在原位显示为禁用（starter `src/components/Pagination.astro`）。第 1 页按语言配对 hreflang；第 n 页各语言内容不同，不配对。每页条数是本地流程设置：`site.config.mjs` 的 `productsPerPage`（starter 默认 12）和 `postsPerPage`（starter 默认 9）；kingnod-v2 是产品 6、文章 9。
 - **多语言前缀**：默认语言无前缀，其他语言整条路径前加 `/<语言代码>/`（`localePath()`），例如 `/de/products/categories/pumpen/page/2/`。语言代码就是 RXCMS 的 `urlFragment`（kingnod-v2 同）。详情、分类、标签只在该语言真的有这条内容时生成，不回落别的语言，缺译文就没有这个地址，也不进 sitemap 和 hreflang。语言代码不能和栏目或固定页同名（`products`、`posts`、`about`、`contact`、`privacy-policy`、`terms`、`search`、`authors`、`api`），`src/i18n/config.mjs` 会拒绝。
 
 ## slug 从哪里来
@@ -86,7 +86,7 @@ starter 把规则集中写在 `assets/astro-starter/src/lib/paths.mjs`，测试�
 | 有分类但没有内容的分类页 | 生成第 1 页，默认语言照常收录 | 生成但 noindex，不进 sitemap |
 | 文章列表一篇都没有 | 默认语言照常收录 | noindex，导航不显示文章栏目 |
 | 标签归档的来源 | CMS 标签列表里该语言自己的标签 | 该语言文章上实际用到的标签（不会出现空标签页） |
-| `/page/1/` 与旧分页写法 | 边缘 301 到规范地址 | 不生成；旧站有这类地址时在 `config/redirects.mjs` 逐条登记 |
+| `/page/1/` 与旧分页写法 | 边缘 301 到规范地址 | 不生成；`/page/1/` 在 Cloudflare 后台加一条通配 301（见 [deployment](deployment.md)「正式域名与跳转」），旧站其他分页写法在 `config/redirects.mjs` 逐条登记 |
 | 面包屑里的分类 | 只在分类页存在时加链接；没有分类页时仍显示分类名（不加链接） | 只在分类页存在时显示并加链接，否则不显示 |
 | 已删除内容 | 410 + noindex 说明页 | 404 |
 | 搜索 | `output: 'server'` 下 `prerender = false` 的页面 | static 下 noindex 外壳 + Cloudflare Pages Function（见 [astro](astro.md)「站内搜索」） |

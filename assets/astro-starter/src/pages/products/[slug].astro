@@ -17,6 +17,7 @@ import RelatedPosts from '../../components/RelatedPosts.astro';
 import { productFinder, relatedProductsForProduct, postsLinkingToProduct } from '../../lib/related.mjs';
 import { localShare } from '../../lib/share';
 import { notInBody } from '../../lib/body-images';
+import { cmsImage } from '../../lib/cms-image.mjs';
 // Catalog is a build-time snapshot in either output mode.
 // For live CMS SSR, replace this route's fetching and 404/5xx handling together.
 export const prerender = true;
@@ -39,6 +40,9 @@ const shownImages = notInBody(localImages, product.localEntry?.body);
 const optimized = await Promise.all(localImages.map(image => getImage({ src: image.src, width: Math.min(960, image.src.width), format: image.src.format === 'svg' ? 'svg' : 'webp', quality: 80 })));
 const images = [...optimized.map(image => canonicalUrl(image.src, settings.site)), ...(product.media?.filter(media => media.type === 'image').map(media => media.url) ?? [])];
 const Content = product.localEntry ? (await render(product.localEntry)).Content : null;
+// CMS media in CMS order: images (sized by src/lib/cms-image.mjs) and videos (HLS through HlsVideo outside Safari).
+const cmsMedia = (product.media ?? []).filter(media => ['image', 'video'].includes(media.type))
+  .map(media => ({ ...media, sized: cmsImage(media.url, 'detail'), hls: media.type === 'video' && new URL(media.url).pathname.endsWith('.m3u8') }));
 // Breadcrumb: Home › Products › Category (only when this language generates that category's archive) › Product.
 const categoryHref = productCategoryPath(product.category?.slug, locale);
 const categoryName = getCatalog(locale).productCategories?.find(item => item.slug === product.category?.slug)?.title ?? product.category?.name;
@@ -59,7 +63,7 @@ const schema = [
     position: index + 1, name: crumb.name, item: crumb.href ? canonicalUrl(crumb.href, settings.site) : url })) },
 ];
 ---
-<SiteLayout locale={locale} title={product.seoTitle || product.title} fullTitle={product.localEntry ? product.seoTitle : undefined} share={product.localEntry ? await localShare(product, settings.site) : undefined} description={product.seoDescription || product.description} schema={schema} noindex={product.noindex}>
+<SiteLayout locale={locale} title={product.seoTitle || product.title} fullTitle={product.localEntry ? product.seoTitle : undefined} share={product.localEntry ? await localShare(product, settings.site) : undefined} description={product.seoDescription || product.description} schema={schema} noindex={product.noindex} cmsSchema={product.schemaJson}>
   <PageHeader title={product.title} description={product.description}>
     <nav aria-label={t.products.breadcrumb} class="mt-6 text-sm text-muted"><ol class="flex flex-wrap gap-2">
       {crumbs.map((crumb, index) => <li>{index > 0 && <span aria-hidden="true">› </span>}{crumb.href ? <a class="underline" href={crumb.href}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</li>)}
@@ -73,7 +77,9 @@ const schema = [
         loading={index === 0 ? 'eager' : 'lazy'} fetchpriority={index === 0 ? 'high' : undefined} />)}
       <h2 class="text-2xl font-semibold">{t.products.information}</h2>
       <dl class="mt-6 grid gap-4">{product.specifications.map(spec => <div><dt class="font-semibold">{spec.label}</dt><dd>{spec.value}</dd></div>)}</dl>
-      {product.media?.filter(media => media.type === 'image').map(media => <img class="mt-6 max-w-full" src={media.url} alt={media.alt} loading="lazy" />)}
+      {cmsMedia.map(media => media.type === 'video'
+        ? <video class="mt-6 w-full max-w-4xl rounded-lg" src={media.url} poster={media.poster} aria-label={media.alt || undefined} controls playsinline preload="metadata" data-hls={media.hls ? '' : undefined}></video>
+        : <img class="mt-6 max-w-full" src={media.sized.src} srcset={media.sized.srcset} sizes={media.sized.srcset ? '(max-width: 1024px) 92vw, 960px' : undefined} alt={media.alt} loading="lazy" decoding="async" />)}
       {product.contentHtml && <div class="content-body mt-6" set:html={product.contentHtml} />}
       {Content && <ContentBody class="content-body mt-6" locale={locale}><Content /></ContentBody>}
       {product.extraContentHtml?.map(html => <div class="content-body mt-6" set:html={html} />)}
@@ -81,7 +87,7 @@ const schema = [
         <h2 class="text-2xl font-semibold">{t.products.faq}</h2>
         <dl class="mt-4 space-y-4">{product.faqs.map(q => <div><dt class="font-semibold">{q.question}</dt><dd class="mt-1">{q.answer}</dd></div>)}</dl>
       </section> : null}
-      {product.contentHtml?.includes('data-hls') && <HlsVideo />}
+      {(product.contentHtml?.includes('data-hls') || cmsMedia.some(media => media.hls)) && <HlsVideo />}
       {product.attachments?.map(media => <p class="mt-4"><a class="underline" href={media.url}>{media.alt || media.name || t.products.download}</a></p>)}
       <a class="button mt-8" href={contactPath(locale)}>{t.products.discuss}</a>
       <ShareLinks title={product.title} url={url} locale={locale} />

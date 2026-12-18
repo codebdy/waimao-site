@@ -62,13 +62,13 @@ test('page blocks: no implementation fails; built but empty on every page warns 
   const { blocks, manualChecks } = await import('../config/base-pages.mjs');
   const { checkBlocks } = await import('../scripts/check-base-pages.mjs');
   const keys = blocks.map(block => block.key);
-  for (const key of ['post-outline', 'post-share', 'post-related-products', 'post-related-posts', 'product-share', 'product-related-products', 'product-related-posts']) assert.ok(keys.includes(key), key);
+  for (const key of ['post-outline', 'post-share', 'post-related-products', 'post-related-posts', 'post-neighbors', 'product-share', 'product-related-products', 'product-related-posts']) assert.ok(keys.includes(key), key);
   assert.ok(manualChecks.length >= 10 && manualChecks.every(item => item.question.endsWith('?')), 'every manual check is a yes/no question');
   const templates = {
-    'src/pages/posts/[slug].astro': '<ArticleOutline items={o} /><ShareLinks /><RelatedProducts products={p} /><RelatedPosts posts={q} />',
+    'src/pages/posts/[slug].astro': '<ArticleOutline items={o} /><ShareLinks /><RelatedProducts products={p} /><RelatedPosts posts={q} /><EntryNeighbors prev={a} />',
     'src/pages/products/[slug].astro': '<ShareLinks /><RelatedProducts products={p} /><RelatedPosts posts={q} />',
   };
-  const full = '<aside data-article-outline></aside><ul data-share-links></ul><section data-related="products"></section><section data-related="posts"></section>';
+  const full = '<aside data-article-outline></aside><ul data-share-links></ul><section data-related="products"></section><section data-related="posts"></section><nav data-entry-neighbors></nav>';
   const ok = await site({ ...base, ...templates, 'dist/posts/a/index.html': full, 'dist/products/x/index.html': full });
   assert.deepEqual(checkBlocks(ok, off, blocks).filter(line => !line.startsWith('OK')), []);
   const empty = await site({ ...base, ...templates, 'dist/posts/a/index.html': '<ul data-share-links></ul>', 'dist/posts/b/index.html': '<ul data-share-links></ul>', 'dist/products/x/index.html': full });

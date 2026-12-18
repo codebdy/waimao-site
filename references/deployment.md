@@ -82,6 +82,13 @@ Workers 的运行时变量配在 Worker 设置页最顶上的「运行时变量�
 
 不带 www 与带 www、http 与 https 只能有一个正式地址（`site.config.mjs` 的 `site`），其余一跳 301 过去并保留路径。这在平台后台设置（Cloudflare：SSL/TLS 打开 Always Use HTTPS，加一条覆盖 http 和 https 的跳转规则；Vercel：域名设置里把另一个域名设为跳转），不在网站代码里做。开放收录前按 [verification](verification.md)「开放收录」逐项实测。
 
+参考站 kingnod-v2（Vercel）还有三项边缘行为：少尾斜杠的页面地址 301 到带斜杠的地址、列表的 `…/page/1/` 301 到列表根地址、全站 `Strict-Transport-Security: max-age=63072000`。Vercel 默认就带 HSTS；Cloudflare 上默认没有这三项（Workers / Pages 静态资源对少斜杠回 307 临时跳转，`/page/1/` 是 404，不带 HSTS），要对齐时在 Cloudflare 后台做，不写进网站代码：
+- 少斜杠：Rules → Redirect Rules 加一条动态规则，条件是路径不以 `/` 结尾、不含 `.`（排除 `/sitemap.xml`、`/files/x.pdf` 等文件）、不以 `/api/` 和 `/cdn-cgi/` 开头（询盘表单 POST 到 `/api/inquiry`，被跳转就会失败），目标 `concat(http.request.uri.path, "/")`，301，保留查询串。不要把每个页面写进 `_redirects`：Cloudflare 的 `_redirects` 有条数上限（静态 2000 条），CMS 内容多的站会超。
+- `/page/1/`：同处加一条通配规则 `https://<正式域名>/*/page/1/` → `https://<正式域名>/${1}/`，301，保留查询串（规则末尾必须是 `/page/1/`，写成 `page/1*` 会把第 10 页也跳走）。
+- HSTS：SSL/TLS → Edge Certificates → HTTP Strict Transport Security 打开，max-age 选 2 年（63072000 秒）、包含子域名按客户域名实际情况定。这样按需页面（搜索、询盘）也带上；`public/_headers` 只对静态文件生效。打开前确认正式域名和要用的子域名都已有 HTTPS，开了不好撤。
+
+上线后用 `curl -I` 抽查：`/about` 应 301 到 `/about/`，`/products/page/1/` 应 301 到 `/products/`，响应头有 `strict-transport-security`。
+
 ## 切换流程
 
 保持业务页面不变，修改 deployTarget（及必要的构建变量）。如果只是换平台，保留 output。安装所需 server 适配器并更新锁文件；迁移运行时 bindings、密钥、域名、构建钩子、重定向和 headers。做目标构建与预览验收后再切 DNS，保留原部署用于回滚。项目 README 更新为当前实际配置。

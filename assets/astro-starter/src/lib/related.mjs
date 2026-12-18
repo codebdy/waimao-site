@@ -78,3 +78,13 @@ export function postsLinkingToProduct(product, posts, find, limit = 3) {
     .sort((a, b) => b.hits - a.hits || time(b.item) - time(a.item))
     .slice(0, limit).map(row => row.item);
 }
+
+/**
+ * Article page previous / next (kingnod-v2 EntryNeighbors): the posts before and after this one in its category list,
+ * in that list's order; a post without a category uses the whole post list.
+ */
+export function entryNeighbors(post, posts) {
+  const list = post.category?.slug ? posts.filter(item => item.category?.slug === post.category.slug) : posts;
+  const index = list.findIndex(item => item.slug === post.slug);
+  return index < 0 ? {} : { prev: list[index - 1], next: list[index + 1] };
+}

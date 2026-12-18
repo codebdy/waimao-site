@@ -122,7 +122,7 @@ content:read 可发现/读取配置、文章、产品和分类；content:write �
 
 随包现有实现：`assets/astro-starter/src/lib/content/rxcms.mjs` 提供环境认证、列表完整分页、详情 404 区分、语言匹配、产品/文章/产品分类/文章分类规范化（分类只取 locale 等于本语言的行，并逐个读分类详情取正文和 meta——分类列表不带这两项）；`src/data/catalog.ts` 在 content.source=rxcms 时构建期读取，并按 [urls](urls.md) 驱动产品与文章的详情、列表分页、分类页、标签页与 sitemap。可选的站内搜索（`src/lib/search.mjs` + Cloudflare Pages Function）在运行时调用 `/api/v1/search`，见 astro「站内搜索」。脱敏 fixture 和针对性测试在 `tests/fixtures/rxcms.json`、`tests/content.test.mjs`。这是已实现的内容适配层，尚未连接客户 API。
 
-当前范围为单语言构建快照，产品/文章正文按 Markdown 安全子集处理，不执行 MDX；保留 relatedSlugs、meta、附件和原生 schemaJson。schemaJson 尚不自动覆盖页面结构化数据，复杂媒体/视频需要客户站点适配（产品分类、文章分类和标签页已随包实现，网址见 [urls](urls.md)）。稳定媒体当前保守拒绝带查询参数的 URL（遇到即中止构建），确认稳定的变体地址时可扩展白名单，不能直接放开签名 URL。正文 Markdown / HTML 中的 `<img>` 只保留 HTTPS 地址，**不做有效期检查**；客户站点使用 R2 未配自定义域或其它会签名的存储时，要先核对正文图片地址。媒体文件名不作为 alt；Cloudflare Stream 视频（mediaType=video）当前不渲染。切换 output=server 也不会自动实现实时 CMS 页面。
+当前范围为单语言构建快照，产品/文章正文按 Markdown 安全子集处理，不执行 MDX；保留 relatedSlugs、meta、附件和原生 schemaJson。schemaJson 按 kingnod-v2 规则并入页面结构化数据（`src/lib/seo.mjs` mergeSchema：同类节点合并、页面自己的标题网址描述图片作者日期优先、其他节点追加），复杂媒体需要客户站点适配（产品分类、文章分类和标签页已随包实现，网址见 [urls](urls.md)）。稳定媒体当前保守拒绝带查询参数的 URL（遇到即中止构建），确认稳定的变体地址时可扩展白名单，不能直接放开签名 URL。正文 Markdown / HTML 中的 `<img>` 只保留 HTTPS 地址，**不做有效期检查**；客户站点使用 R2 未配自定义域或其它会签名的存储时，要先核对正文图片地址。媒体文件名不作为 alt；产品媒体里的视频（mediaType=video）取 transformVideo（HLS）并以 thumbnail 作封面，在产品页播放，`.m3u8` 在 Safari 以外按需加载 hls.js（light 版）。Cloudflare Images（imagedelivery.net）的图片由 `src/lib/cms-image.mjs` 换成 `w=<宽>` 可变尺寸输出 srcset，前提是该 Cloudflare Images 账号打开了 flexible variants（没打开时这些地址会报错，要么打开，要么让 cmsImage 原样返回）；其他图片地址不变。切换 output=server 也不会自动实现实时 CMS 页面。
 
 询盘代理实现与通知未知的语义见 [inquiry](inquiry.md)，可独立搭配 static。客户阶段再真实联调，不把本地 fixture 当成已验证邮件送达。
 

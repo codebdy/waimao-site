@@ -1,6 +1,6 @@
 ---
 import settings from '../../site.config.mjs';
-import { canonicalUrl, serializeJsonLd, hreflangLinks } from '../lib/seo.mjs';
+import { canonicalUrl, serializeJsonLd, hreflangLinks, mergeSchema } from '../lib/seo.mjs';
 import Container from '../components/Container.astro';
 import CookieConsent from '../components/CookieConsent.astro';
 import { getCatalog, pageRoutes, homePath, productListPath, postListPath, contactPath, privacyPath, termsPath, aboutPath, searchEnabled, searchPath } from '../data/catalog';
@@ -18,8 +18,12 @@ interface Props {
   fullTitle?: string;
   /** Per-page share fields. image: absolute URL, null = no share image, undefined = site default. */
   share?: { title?: string; description?: string; image?: string | null };
+  /** Article pages (kingnod-v2 PostPage): og:type article plus author and publisher meta. */
+  article?: { author?: string };
+  /** RXCMS schemaJson of the page's product or post, merged into the graph (src/lib/seo.mjs mergeSchema). */
+  cmsSchema?: unknown;
 }
-const { title, description, noindex = false, schema, locale = i18n.defaultLocale, fullTitle, share } = Astro.props;
+const { title, description, noindex = false, schema, locale = i18n.defaultLocale, fullTitle, share, article, cmsSchema } = Astro.props;
 const language = i18n.locales.find(item => item.code === locale)!;
 const t = useUi(locale);
 const { posts } = getCatalog(locale);
@@ -33,12 +37,12 @@ if (defaultImage && defaultImage.protocol !== 'https:' && defaultImage.origin !=
   throw new Error('ogImage must be a public asset path or an absolute HTTPS URL.');
 }
 const shareImage = share?.image === undefined ? defaultImage?.href ?? null : share.image;
-const graph = [
+const graph = mergeSchema([
   { '@type': 'Organization', '@id': `${root}#organization`, name: settings.name, url: root },
   { '@type': 'WebSite', '@id': `${root}#website`, name: settings.name, url: root, publisher: { '@id': `${root}#organization` } },
   { '@type': 'WebPage', '@id': `${canonical}#webpage`, url: canonical, name: title, description, inLanguage: language.htmlLang, isPartOf: { '@id': `${root}#website` } },
   ...(Array.isArray(schema) ? schema : schema ? [schema] : []),
-];
+], cmsSchema);
 ---
 <!doctype html>
 <html lang={language.htmlLang} dir={language.dir}>
@@ -52,15 +56,18 @@ const graph = [
     <meta name="robots" content={noindex ? 'noindex, follow' : 'index, follow'} />
     {!noindex && <link rel="canonical" href={canonical} />}
     {alternates.map(item => <link rel="alternate" hreflang={item.hreflang} href={item.href} />)}
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={article ? 'article' : 'website'} />
+    {article && <><meta name="author" content={article.author || settings.name} /><meta name="publisher" content={settings.name} /></>}
     <meta property="og:title" content={share?.title || title} />
     <meta property="og:description" content={share?.description || description} />
     <meta property="og:url" content={canonical} />
     <meta property="og:site_name" content={settings.name} />
-    {shareImage && <>
-      <meta property="og:image" content={shareImage} />
-      <meta name="twitter:card" content="summary_large_image" />
-    </>}
+    {shareImage && <meta property="og:image" content={shareImage} />}
+    {/* Twitter/X tags on every page; the large card only with a share image. */}
+    <meta name="twitter:card" content={shareImage ? 'summary_large_image' : 'summary'} />
+    <meta name="twitter:title" content={share?.title || title} />
+    <meta name="twitter:description" content={share?.description || description} />
+    {shareImage && <meta name="twitter:image" content={shareImage} />}
     <script type="application/ld+json" set:html={serializeJsonLd({ '@context': 'https://schema.org', '@graph': graph })} />
   </head>
   <body>

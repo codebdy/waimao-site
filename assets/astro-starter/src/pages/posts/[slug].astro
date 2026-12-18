@@ -15,7 +15,9 @@ import ArticleOutline from '../../components/ArticleOutline.astro';
 import ShareLinks from '../../components/ShareLinks.astro';
 import RelatedProducts from '../../components/RelatedProducts.astro';
 import RelatedPosts from '../../components/RelatedPosts.astro';
-import { productFinder, relatedProductsForPost, relatedPosts } from '../../lib/related.mjs';
+import EntryNeighbors from '../../components/EntryNeighbors.astro';
+import { cmsImage } from '../../lib/cms-image.mjs';
+import { productFinder, relatedProductsForPost, relatedPosts, entryNeighbors } from '../../lib/related.mjs';
 import { headingOutline } from '../../lib/content/richtext.mjs';
 import { localShare } from '../../lib/share';
 import { notInBody } from '../../lib/body-images';
@@ -45,6 +47,8 @@ const catalog = getCatalog(locale);
 const find = productFinder(catalog.products, getCatalog(i18n.defaultLocale).products);
 const relatedItems = relatedProductsForPost(post, catalog.products, find);
 const relatedArticles = relatedPosts(post, catalog.posts);
+const neighbors = entryNeighbors(post, catalog.posts);
+const cover = cmsImage(post.cover?.url, 'detail');
 const dateLabel = (value: string) => new Intl.DateTimeFormat(htmlLang, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(value));
 // Breadcrumb: Home › Posts › Category (only when this language generates that category's archive) › Post.
 const categoryHref = postCategoryPath(post.category?.slug, locale);
@@ -62,8 +66,9 @@ const schema = [
     ...(post.publishedAt ? { datePublished: post.publishedAt } : {}),
     ...(post.updatedAt ? { dateModified: post.updatedAt } : {}),
     ...(imageUrls.length ? { image: imageUrls } : {}),
-    // Personal byline from the CMS member; the company stays the publisher in the layout's Organization node.
-    ...(post.author ? { author: { '@type': 'Person', name: post.author.name, ...(authorUrl ? { url: canonicalUrl(authorUrl, settings.site) } : {}) } } : {}),
+    // Personal byline from the CMS member (kingnod-v2 jsonld); without one the company is the author.
+    author: post.author ? { '@type': 'Person', name: post.author.name, ...(authorUrl ? { url: canonicalUrl(authorUrl, settings.site) } : {}) }
+      : { '@id': `${canonicalUrl('/', settings.site)}#organization` },
     ...(post.tags?.length ? { keywords: post.tags.join(', ') } : {}),
     publisher: { '@id': `${canonicalUrl('/', settings.site)}#organization` },
   },
@@ -71,7 +76,7 @@ const schema = [
     position: index + 1, name: crumb.name, item: crumb.href ? canonicalUrl(crumb.href, settings.site) : url })) },
 ];
 ---
-<SiteLayout locale={locale} title={post.seoTitle || post.title} fullTitle={post.localEntry ? post.seoTitle : undefined} share={post.localEntry ? await localShare(post, settings.site) : undefined} description={post.seoDescription || post.description} schema={schema} noindex={post.noindex}>
+<SiteLayout locale={locale} title={post.seoTitle || post.title} fullTitle={post.localEntry ? post.seoTitle : undefined} share={post.localEntry ? await localShare(post, settings.site) : undefined} description={post.seoDescription || post.description} schema={schema} noindex={post.noindex} article={{ author: post.author?.name }} cmsSchema={post.schemaJson}>
   <PageHeader title={post.title} description={post.description}>
     <nav aria-label={t.products.breadcrumb} class="mt-6 text-sm text-muted"><ol class="flex flex-wrap gap-2">
       {crumbs.map((crumb, index) => <li>{index > 0 && <span aria-hidden="true">› </span>}{crumb.href ? <a class="underline" href={crumb.href}>{crumb.name}</a> : <span aria-current="page">{crumb.name}</span>}</li>)}
@@ -91,7 +96,7 @@ const schema = [
       {post.author && post.publishedAt && ' · '}
       {post.publishedAt && <time datetime={post.publishedAt}>{dateLabel(post.publishedAt)}</time>}
     </p>}
-    {post.cover && <img src={post.cover.url} alt={post.cover.alt} class="mb-6 h-auto max-w-full rounded-lg" loading="eager" fetchpriority="high" decoding="async" />}
+    {post.cover && <img src={cover.src} srcset={cover.srcset} sizes={cover.srcset ? '(max-width: 1024px) 92vw, 820px' : undefined} alt={post.cover.alt} class="mb-6 h-auto max-w-full rounded-lg" loading="eager" fetchpriority="high" decoding="async" />}
     {shownImages.map((image, index) => <Image src={image.src} alt={image.alt} format={image.src.format === 'svg' ? 'svg' : 'webp'} quality={80}
       width={Math.min(960, image.src.width)} widths={[320, 640, 960].filter(width => width <= image.src.width)}
       sizes="(max-width: 1024px) 92vw, 960px" class="mb-6 h-auto max-w-full rounded-lg"
@@ -110,5 +115,6 @@ const schema = [
   <div class="px-(--page-gutter) pb-12">
     <RelatedProducts products={relatedItems} locale={locale} />
     <RelatedPosts posts={relatedArticles} locale={locale} />
+    <EntryNeighbors prev={neighbors.prev} next={neighbors.next} locale={locale} />
   </div>
 </SiteLayout>
