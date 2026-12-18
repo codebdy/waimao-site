@@ -1,6 +1,6 @@
 # 网址规则
 
-建站、改网站代码、往后端发内容都按这一份网址规则办。规则与参考站 kingnod-v2 一致（依据文件：`src/pages/**`、`src/lib/site-paths.ts`、`src/ui/routing.ts` 的 `toHref` / `listPageHref`、`src/i18n/urls.ts`、`src/pages/sitemap.xml.ts`、`src/config/legacy-redirects.ts`、`astro.config.mjs`）。kingnod-v2 自己的业务页（kingchlor、profiles、thanks、removed 等）不属于通用规则。
+建站、改网站代码、往后端发内容都按这一份网址规则办。规则与参考站 kingnod-v2 一致（依据文件：`src/pages/**`、`src/lib/site-paths.ts`、`src/ui/routing.ts` 的 `toHref` / `listPageHref`、`src/i18n/urls.ts`、`src/pages/sitemap.xml.ts`、`src/config/legacy-redirects.ts`、`astro.config.mjs`）。kingnod-v2 自己的业务页（kingchlor、profiles 等）不属于通用规则；它的 thanks（询盘成功页）和 removed（已删内容的 410 页）属于基础页面类型，按 [base-pages](base-pages.md) 的前提要求：有询盘表单才要 `/thanks/`，有已删内容才要 410。
 
 starter 把规则集中写在 `assets/astro-starter/src/lib/paths.mjs`，测试在 `tests/paths.test.mjs`（路径函数）和 `tests/build-fixtures.mjs`（真实构建产物）。
 

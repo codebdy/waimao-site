@@ -21,7 +21,7 @@ const t = useUi(locale);
 const data = {
   cmsLocale: cmsLocale(locale),
   prefix: locale === i18n.defaultLocale ? '' : `/${locale}`,
-  pages: pageRoutes.filter(page => page.locale === locale && page.kind !== 'search').map(page => page.path),
+  pages: pageRoutes.filter(page => page.locale === locale && page.kind !== 'search' && page.kind !== 'thanks').map(page => page.path),
   productsHref: productListPath(locale), contactHref: contactPath(locale),
   text: { results: t.search.results, none: t.search.none, products: t.search.products, unavailable: t.search.unavailable,
     contact: t.search.contact, product: t.search.product, category: t.search.category, article: t.search.article, postCategory: t.search.postCategory },

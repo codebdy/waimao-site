@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ROOT_FILES = (".gitignore", "LICENSE", "README.md", "SKILL.md", "THIRD_PARTY_NOTICES.md", "VALIDATION.md")
 SOURCE_DIRS = ("docs", "licenses", "references", "assets/astro-starter")
 SKIP_DIRS = {"node_modules", "dist", ".git", ".astro", ".vercel", ".wrangler", "__pycache__", ".fixture-astro-cache"}
-EXTENSIONS = {".md", ".txt", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".mjs", ".js", ".ts", ".astro", ".css", ".json", ".jsonc"}
+EXTENSIONS = {".md", ".txt", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico", ".mjs", ".js", ".ts", ".astro", ".css", ".json", ".jsonc"}
 
 
 def excluded(name):

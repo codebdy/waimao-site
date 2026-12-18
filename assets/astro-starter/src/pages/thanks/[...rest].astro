@@ -1,0 +1,22 @@
+---
+// /thanks/ (and /<locale>/thanks/ via [locale]/[...path].astro): where the inquiry form goes after a saved inquiry
+// (kingnod-v2 views/Thanks.astro). Generated only with the inquiry form (site.config.mjs inquiry.provider); noindex,
+// not in the sitemap or the navigation. No conversion event here: analytics sees the page view.
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import PageHeader from '../../components/PageHeader.astro';
+import { inquiryEnabled, homePath, productListPath } from '../../data/catalog';
+import { i18n } from '../../i18n/config.mjs';
+import { useUi } from '../../i18n/ui.mjs';
+export const prerender = true;
+export function getStaticPaths() {
+  return inquiryEnabled ? [{ params: { rest: undefined } }] : [];
+}
+interface Props { locale?: string; }
+const { locale = i18n.defaultLocale } = Astro.props;
+const t = useUi(locale).thanks;
+---
+<SiteLayout locale={locale} title={t.title} description={t.description} noindex>
+  <PageHeader title={t.heading} description={t.text}>
+    <div class="mt-7 flex flex-wrap gap-4"><a class="button" href={homePath(locale)}>{t.home}</a><a class="button" href={productListPath(locale)}>{t.products}</a></div>
+  </PageHeader>
+</SiteLayout>

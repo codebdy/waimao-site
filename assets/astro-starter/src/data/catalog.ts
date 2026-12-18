@@ -8,7 +8,7 @@ import { i18n } from '../i18n/config.mjs';
 import { localePath } from '../i18n/urls.mjs';
 import redirects from '../../config/redirects.mjs';
 import { PRODUCT_BASE, POST_BASE, DEFAULT_PRODUCTS_PER_PAGE, DEFAULT_POSTS_PER_PAGE, productHref, postHref, postListHref, productListHref,
-  productCategoryHref, postCategoryHref, postTagHref, authorHref, CONTACT_PATH, PRIVACY_PATH, SEARCH_PATH, HOME_PATH,
+  productCategoryHref, postCategoryHref, postTagHref, authorHref, CONTACT_PATH, PRIVACY_PATH, SEARCH_PATH, HOME_PATH, ABOUT_PATH, TERMS_PATH, THANKS_PATH,
   pageCount, categoryArchives, tagArchives, noindexCategoryLists, categoryNoindex } from '../lib/paths.mjs';
 // Product or post category (the two never mix: products/categories/<slug>/ vs posts/categories/<slug>/).
 export interface Category {
@@ -133,6 +133,11 @@ export const productListPath = (locale: string = i18n.defaultLocale, page = 1) =
 export const postListPath = (locale: string = i18n.defaultLocale, page = 1) => localePath(postListHref(page), locale);
 export const contactPath = (locale: string = i18n.defaultLocale) => localePath(CONTACT_PATH, locale);
 export const privacyPath = (locale: string = i18n.defaultLocale) => localePath(PRIVACY_PATH, locale);
+export const aboutPath = (locale: string = i18n.defaultLocale) => localePath(ABOUT_PATH, locale);
+export const termsPath = (locale: string = i18n.defaultLocale) => localePath(TERMS_PATH, locale);
+// The thanks page exists only with the site's own inquiry form (it is where the form goes after a saved inquiry).
+export const inquiryEnabled = settings.inquiry?.provider === 'rxcms';
+export const thanksPath = (locale: string = i18n.defaultLocale) => localePath(THANKS_PATH, locale);
 export const searchEnabled = settings.search?.provider === 'rxcms';
 export const searchPath = (locale: string = i18n.defaultLocale) => localePath(SEARCH_PATH, locale);
 /** RXCMS language for a URL locale (the same mapping the catalog uses). */
@@ -161,7 +166,7 @@ export interface ListPage {
 type ListKind = 'products' | 'product-category' | 'posts' | 'post-category' | 'post-tag';
 export interface PageRoute {
   key: string; locale: string; path: string; noindex?: boolean;
-  kind: 'home' | 'contact' | 'privacy' | 'search' | 'product' | 'post' | 'author' | ListKind;
+  kind: 'home' | 'about' | 'contact' | 'privacy' | 'terms' | 'thanks' | 'search' | 'product' | 'post' | 'author' | ListKind;
   product?: Product; post?: Post; author?: Author; list?: ListPage;
 }
 // List pages: page 1 pairs across languages by key (hreflang, switcher). Page n >= 2 holds a different set of
@@ -207,8 +212,12 @@ const allRoutes: PageRoute[] = i18n.locales.flatMap(({ code }): PageRoute[] => {
     // Tag archives: navigation only, always noindex and out of the sitemap (kingnod-v2); never paired across languages.
     ...tagArchives(posts).flatMap(({ name, posts: items }) => listRoutes(code, 'post-tag', `post-tag:${code}:${name}`, items,
       page => localePath(postTagHref(name, page), code), { tag: name, noindex: true })),
+    { key: 'about', kind: 'about', locale: code, path: aboutPath(code) },
     { key: 'contact', kind: 'contact', locale: code, path: contactPath(code) },
     { key: 'privacy', kind: 'privacy', locale: code, path: privacyPath(code) },
+    { key: 'terms', kind: 'terms', locale: code, path: termsPath(code) },
+    // Thanks page: noindex, out of the sitemap and the navigation (kingnod-v2); only with the inquiry form.
+    ...(inquiryEnabled ? [{ key: 'thanks', kind: 'thanks', locale: code, path: thanksPath(code), noindex: true } as PageRoute] : []),
     // Search shell: always noindex, never in the sitemap; results come from the search function (src/lib/search.mjs).
     ...(searchEnabled ? [{ key: 'search', kind: 'search', locale: code, path: searchPath(code), noindex: true } as PageRoute] : []),
     ...products.map((product): PageRoute => ({ key: `product:${product.key ?? product.slug}`, kind: 'product', locale: code, path: productPath(product.slug, code), product, noindex: product.noindex })),

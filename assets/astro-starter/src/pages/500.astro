@@ -1,0 +1,16 @@
+---
+// Server error page (kingnod-v2 StatusPage): Astro answers an error in an on-demand route (output 'server') with this
+// page and status 500. A static build ships it too; nothing serves it there. noindex, never in the sitemap.
+import SiteLayout from '../layouts/SiteLayout.astro';
+import PageHeader from '../components/PageHeader.astro';
+import { i18n } from '../i18n/config.mjs';
+import { useUi } from '../i18n/ui.mjs';
+import { HOME_PATH, CONTACT_PATH } from '../lib/paths.mjs';
+export const prerender = true;
+const t = useUi(i18n.defaultLocale).serverError;
+---
+<SiteLayout title={t.title} description={t.description} noindex>
+  <PageHeader title={t.heading} description={t.intro}>
+    <div class="mt-7 flex flex-wrap gap-4"><a class="button" href={HOME_PATH}>{t.home}</a><a class="button" href={CONTACT_PATH}>{t.contact}</a></div>
+  </PageHeader>
+</SiteLayout>

@@ -32,6 +32,15 @@ starter 中 `site.config.mjs` 持久保存 `output`（static/server）和 `deplo
 
 Workers 上运行时变量要选 Secret：后台加的明文（Text）变量会在下一次 `wrangler deploy` 时被删掉（wrangler.jsonc 写了 `"keep_vars": true` 的除外，starter 示例已带）。部署后按 SKILL.md 发布步骤运行 `npm run check:live` 实测。
 
+**上线前先在本地运行时实测**（Cloudflare Workers server）：
+
+1. 运行 `npm run build`。
+2. 运行时变量写进网站根目录的 `.dev.vars`（已被 git 忽略，用完删掉）。注意：构建时不能有 `.dev.vars`，否则会盖掉 `.env` 里的构建变量。
+3. 用 `CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false npx wrangler dev` 启动。
+4. 实测搜索、询盘（用本地假上游，不提交真实询盘）、已删地址（410）、出错路由（500）。普通请求和带 `Sec-Fetch-Mode: navigate` 的请求各测一遍。
+
+`astro dev` 读的是 `.env`，不经过平台的静态资源层和运行时绑定，所以它测通了不能证明线上可用。
+
 ## 交付提醒：运行时变量
 
 `npm run check:live` 有一项失败，或执行环境看不到平台后台、无法确认运行时变量时，交付说明里照下面的模板提醒用户（按站点实际删掉没有的功能、改成实际平台页面）：

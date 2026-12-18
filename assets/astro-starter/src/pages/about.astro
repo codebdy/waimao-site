@@ -1,0 +1,21 @@
+---
+// /about/: required base page (references/base-pages.md). Replace the notice with the company's confirmed facts
+// (page-blueprints.md "About"); never invent certifications, capacity or history.
+import SiteLayout from '../layouts/SiteLayout.astro';
+import PageHeader from '../components/PageHeader.astro';
+import Container from '../components/Container.astro';
+import { i18n } from '../i18n/config.mjs';
+import { useUi } from '../i18n/ui.mjs';
+import { contactPath } from '../data/catalog';
+export const prerender = true;
+interface Props { locale?: string; }
+const { locale = i18n.defaultLocale } = Astro.props;
+const t = useUi(locale).about;
+---
+<SiteLayout locale={locale} title={t.title} description={t.description}>
+  <PageHeader title={t.title} />
+  <Container class="section space-y-6">
+    <p>{t.notice}</p>
+    <a class="button" href={contactPath(locale)}>{t.contact}</a>
+  </Container>
+</SiteLayout>

@@ -11,6 +11,7 @@
 //   post category           /posts/categories/<slug>/             then …/page/<n>/
 //   post tag (noindex)      /posts/tags/<tag name, URL-encoded>/  then …/page/<n>/
 //   fixed pages             /about/  /contact/  /privacy-policy/  /terms/  /search/
+//   status pages (noindex)  /thanks/ (inquiry sent)  /removed/ (body of the 410 answer)  404.html  500.html
 //
 // Every page address ends with "/" (astro.config.mjs trailingSlash: 'always'). Slugs are used unchanged: the slug
 // stored in RXCMS (or the local Markdown frontmatter) IS the last URL segment. Category and tag filtering is a real
@@ -25,13 +26,15 @@ export const POST_BASE = 'posts';
 export const DEFAULT_PRODUCTS_PER_PAGE = 12;
 export const DEFAULT_POSTS_PER_PAGE = 9;
 
-// Fixed (code) pages. The starter ships contact, privacy-policy and search; add about / terms pages with these paths.
+// Fixed (code) pages. Which of them a site must have: references/base-pages.md (config/base-pages.mjs).
 export const HOME_PATH = '/';
 export const ABOUT_PATH = '/about/';
 export const CONTACT_PATH = '/contact/';
 export const PRIVACY_PATH = '/privacy-policy/';
 export const TERMS_PATH = '/terms/';
 export const SEARCH_PATH = '/search/';
+export const THANKS_PATH = '/thanks/';
+export const REMOVED_PATH = '/removed/';
 
 const segment = value => encodeURIComponent(String(value));
 

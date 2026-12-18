@@ -25,6 +25,8 @@ const germanProduct = await readFile(join(source, germanFile), 'utf8');
 const markdown = (data, body = '## Markdown fixture\n\nThis is **real Markdown** in a local content collection.') => `---\n${JSON.stringify(data)}\n---\n\n${body}\n`;
 const fixtureImage = { src: '../../../assets/products/sample-component.png', alt: 'Neutral fixture illustration' };
 const fixtureSvg = await readFile(join(source, 'public/favicon.svg'), 'utf8');
+// noindex status pages, never in the sitemap: 404, 500, the 410 body and the inquiry thanks page (any language).
+const statusPage = path => ['/404.html', '/500.html', '/removed/'].includes(path) || path.endsWith('/thanks/');
 async function allFiles(directory) {
   const files = [];
   for (const item of await readdir(directory, { withFileTypes: true })) {
@@ -291,12 +293,14 @@ globalThis.fetch = async input => {
         }
       }
     }
-    assert.equal(htmlPages.size, variant === 'rxcms' ? 26 : variant === 'markdown' ? 27 : isMultilingual ? 14 : 7);
+    // + base pages (references/base-pages.md): about and terms per language, 500 and removed once, thanks per language with the inquiry form.
+    const thanks = config.inquiry.provider === 'rxcms' ? (isMultilingual ? 2 : 1) : 0;
+    assert.equal(htmlPages.size, (variant === 'rxcms' ? 32 : variant === 'markdown' ? 33 : isMultilingual ? 20 : 11) + thanks);
     // Product URL rules (src/lib/paths.mjs): categories are pages, never /products/?category=…
     for (const [path, page] of htmlPages) {
       assert.ok(!page.tags.some(tag => tag.name === 'a' && /[?&]category=/.test(tag.attrs.href ?? '')), `${path}: category query link`);
       assert.ok(!path.includes('/page/1/'), `${path}: page 1 is the list root`);
-      assert.ok(path === '/404.html' || path.endsWith('/'), `${path}: page addresses end with a slash`);
+      assert.ok(['/404.html', '/500.html'].includes(path) || path.endsWith('/'), `${path}: page addresses end with a slash`);
       assert.ok(!/^\/(de\/)?articles\//.test(path), `${path}: posts live under /posts/`);
       assert.ok(!page.tags.some(tag => tag.name === 'a' && /^\/(de\/)?articles\//.test(tag.attrs.href ?? '')), `${path}: link to /articles/`);
       // Related products and articles link only to pages this build generates (never to unpublished content).
@@ -443,7 +447,7 @@ globalThis.fetch = async input => {
           assert.ok(htmlPages.has(targetPath), `Alternate must exist: ${link.href}`);
           if (link.hreflang !== 'x-default') assert.deepEqual(alternates(targetPath), alternates(path), 'Alternates must be reciprocal');
         }
-        const noindex = path === '/404.html' || path.includes('/posts/tags/') || (variant !== 'markdown' && path.endsWith('/posts/'));
+        const noindex = statusPage(path) || path.includes('/posts/tags/') || (variant !== 'markdown' && path.endsWith('/posts/'));
         assert.equal(page.tags.some(tag => tag.attrs.rel === 'canonical'), !noindex);
         assert.equal(page.tags.find(tag => tag.attrs.name === 'robots').attrs.content, noindex ? 'noindex, follow' : 'index, follow');
         if (noindex) assert.deepEqual(alternates(path), []);
@@ -512,7 +516,7 @@ globalThis.fetch = async input => {
       assert.ok(cookieOptions('/de/').language.translations.de.consentModal.footer.includes('/de/privacy-policy/'));
       const locations = []; let inLoc = false;
       new Parser({ onopentag(name) { inLoc = name === 'loc'; }, ontext(text) { if (inLoc) locations.push(text); }, onclosetag() { inLoc = false; } }, { xmlMode: true }).end(await readFile(join(work, 'dist/sitemap.xml'), 'utf8'));
-      const expectedPaths = [...htmlPages.keys()].filter(path => path !== '/404.html' && !path.includes('/posts/tags/') && (variant === 'markdown' || !path.endsWith('/posts/')));
+      const expectedPaths = [...htmlPages.keys()].filter(path => !statusPage(path) && !path.includes('/posts/tags/') && (variant === 'markdown' || !path.endsWith('/posts/')));
       assert.deepEqual(locations.sort(), expectedPaths.map(path => new URL(path, config.site).href).sort());
     }
     // Every variant: sitemap = the built pages without noindex whose canonical is themselves (references/seo.md

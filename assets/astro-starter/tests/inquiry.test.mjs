@@ -156,3 +156,30 @@ test('a 503 names the configuration problem by a fixed reason code, never by the
   assert.equal(ok.status, 201);
   assert.equal(sent, `Bearer ${secret}`);
 });
+
+test('removed content answers 410 through a generated platform rule; taking a path out removes its rule', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'waimao-site-removed-'));
+  const settings = { output: 'static', deployTarget: 'cloudflare', inquiry: { provider: 'none' } };
+  await configureInquiry(root, settings, {}, false, ['/posts/old-a', '/old-page']);
+  const fn = await readFile(join(root, 'functions/posts/old-a/index.js'), 'utf8');
+  assert.match(fn, /status: 410/); assert.match(fn, /'X-Robots-Tag': 'noindex'/); assert.match(fn, /\/removed\//);
+  assert.deepEqual(JSON.parse(await readFile(join(root, 'public/_routes.json'), 'utf8')).include, ['/posts/old-a', '/posts/old-a/', '/old-page', '/old-page/']);
+  await assert.rejects(configureInquiry(root, settings, {}, true, ['/posts/old-a']), /configure:inquiry/);
+  await configureInquiry(root, settings, {}, false, ['/posts/old-a']);
+  await assert.rejects(readFile(join(root, 'functions/old-page/index.js')), { code: 'ENOENT' });
+  const vercel = inquiryFiles({ ...settings, deployTarget: 'vercel' }, {}, ['/posts/old-a'])['middleware.js'];
+  assert.match(vercel, /matcher: \["\/posts\/old-a","\/posts\/old-a\/"\]/); assert.match(vercel, /status: 410/);
+  assert.throws(() => inquiryFiles({ ...settings, deployTarget: null }, {}, ['/posts/old-a']), /deployTarget/);
+  for (const bad of ['/Posts/x', '/posts/x/', 'posts/x', '/posts/*', '/']) assert.throws(() => inquiryFiles(settings, {}, [bad]), /Removed path/);
+});
+
+test('the form checks fields like kingnod-v2 and goes to the thanks page after a saved inquiry', async () => {
+  const form = await readFile(new URL('../src/components/InquiryForm.astro', import.meta.url), 'utf8');
+  assert.match(form, /novalidate/, 'no browser validation popups');
+  assert.match(form, /data-success=\{thanksPath\(locale\)\}/);
+  assert.match(form, /location\.assign\(form\.dataset\.success!\)/);
+  for (const name of ['email', 'message']) assert.match(form, new RegExp(`data-error-for="${name}"`));
+  assert.match(form, /animate-spin group-aria-busy:block motion-reduce:animate-none/);
+  assert.match(form, /data-\[state=busy\]:sr-only/, 'the sending state is spoken, not shown as text');
+  assert.doesNotMatch(form, /<noscript>/);
+});

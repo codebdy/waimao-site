@@ -7,8 +7,13 @@
 // Inquiry: an incomplete request (body that is not JSON) must return 400 (503 inquiry_not_configured = runtime
 // variables missing). No real inquiry is sent. Skip a part with --no-search / --no-inquiry when the site has none;
 // --inquiry-path when the form posts elsewhere than /api/inquiry (the form's action).
+// Base pages (config/base-pages.mjs): one address per page type whose precondition holds, status code and noindex
+// (scripts/check-base-pages.mjs); --no-pages skips them.
 import http from 'node:http';
 import https from 'node:https';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { checkLive, checkBlocksLive } from './check-base-pages.mjs';
 
 const args = process.argv.slice(2);
 const site = args.find(arg => /^https?:\/\//.test(arg));
@@ -20,6 +25,7 @@ if (!site || (args.includes('--q') ? !word : !args.includes('--no-search'))) {
 }
 const origin = new URL(site).origin;
 const results = [];
+const warnings = [];
 const check = async (label, request, expected) => {
   try {
     const response = await fetch(request, { redirect: 'manual', signal: AbortSignal.timeout(20000) });
@@ -53,6 +59,22 @@ if (!args.includes('--no-inquiry')) {
   await check('inquiry, incomplete request', new Request(`${origin}${inquiryPath}`, { method: 'POST', body: 'not json',
     headers: { Origin: origin, 'Content-Type': 'application/json' } }), 400);
 }
+if (!args.includes('--no-pages')) {
+  const load = async file => (await import(pathToFileURL(join(import.meta.dirname, '..', file)).href)).default;
+  const [settings, list, removed] = [await load('site.config.mjs'), await load('config/base-pages.mjs'), await load('config/removed.mjs')];
+  const lines = await checkLive(origin, settings, list, removed);
+  for (const line of lines.filter(line => !line.startsWith('SKIP'))) {
+    results.push({ label: `base page ${line.slice(5).split(':')[0]}`, ok: line.startsWith('OK'), line: line.slice(5).split(': ').slice(1).join(': ') });
+  }
+  // Page blocks on the live detail pages: a block empty on every page is a WARN with its cause and fix, not a failure.
+  const { blocks = [] } = await import(pathToFileURL(join(import.meta.dirname, '..', 'config/base-pages.mjs')).href);
+  for (const line of (await checkBlocksLive(origin, settings, blocks, removed)).filter(line => !line.startsWith('SKIP'))) {
+    if (line.startsWith('WARN')) warnings.push(line);
+    else results.push({ label: `page block ${line.slice(5).split(':')[0]}`, ok: line.startsWith('OK'), line: line.slice(5).split(': ').slice(1).join(': ') });
+  }
+}
+for (const line of warnings) console.log(line);
+if (warnings.length) console.log('!!! These blocks are built but empty on every live page: tell the customer the cause and the fix; do not report them as working.\n');
 for (const row of results) console.log(`${row.ok ? 'OK  ' : 'FAIL'} ${row.label}: ${row.line}`);
 if (results.some(row => !row.ok)) {
   if (results.some(row => !row.ok && row.label.endsWith('browser navigation') && row.line.startsWith('404'))) {

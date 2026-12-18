@@ -8,7 +8,7 @@ export default {
   // 'rxcms', output 'static', deployTarget 'cloudflare'; run npm run configure:inquiry after changing it).
   search: { provider: 'none' },
   site: 'https://example.com',
-  // Replace public/favicon.svg with the customer's own icon before launch.
+  // Replace public/favicon.svg and public/favicon.ico (32 + 48 px) with the customer's own icon before launch.
   ogImage: '', // Optional public/ asset path (e.g. /share.jpg) or full HTTPS URL; no default image.
   name: 'Example Export Company',
   description: 'A demonstration catalog for a B2B export website.',

@@ -3,7 +3,7 @@ import settings from '../../site.config.mjs';
 import { canonicalUrl, serializeJsonLd, hreflangLinks } from '../lib/seo.mjs';
 import Container from '../components/Container.astro';
 import CookieConsent from '../components/CookieConsent.astro';
-import { getCatalog, pageRoutes, homePath, productListPath, postListPath, contactPath, privacyPath, searchEnabled, searchPath } from '../data/catalog';
+import { getCatalog, pageRoutes, homePath, productListPath, postListPath, contactPath, privacyPath, termsPath, aboutPath, searchEnabled, searchPath } from '../data/catalog';
 import { i18n } from '../i18n/config.mjs';
 import { languageLinks } from '../i18n/urls.mjs';
 import { useUi } from '../i18n/ui.mjs';
@@ -45,6 +45,7 @@ const graph = [
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{fullTitle || `${title} | ${settings.name}`}</title>
     <meta name="description" content={description} />
@@ -82,7 +83,9 @@ const graph = [
       <Container>
         <p>{settings.name}</p>
         <div class="mt-4 flex flex-wrap gap-5">
+          <a class="underline" href={aboutPath(locale)}>{t.about.title}</a>
           <a class="underline" href={privacyPath(locale)}>{t.privacy.title}</a>
+          <a class="underline" href={termsPath(locale)}>{t.terms.title}</a>
           {settings.cookieConsent.enabled && <button type="button" class="cursor-pointer underline" data-cookie-preferences>{t.cookie.settings}</button>}
         </div>
       </Container>

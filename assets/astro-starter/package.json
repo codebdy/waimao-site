@@ -12,7 +12,7 @@
     "configure:inquiry": "node scripts/configure-inquiry.mjs",
     "prebuild": "node scripts/configure-inquiry.mjs --check && node scripts/configure-redirects.mjs --check",
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "astro build && node scripts/check-base-pages.mjs",
     "preview": "astro preview",
     "test": "node --test tests/*.test.mjs",
     "configure:redirects": "node scripts/configure-redirects.mjs",
