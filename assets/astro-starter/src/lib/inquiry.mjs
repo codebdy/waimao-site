@@ -1,4 +1,4 @@
-import { apiBase, segment } from './content/http.mjs';
+import { missing, runtimeBase, segment } from './content/http.mjs';
 
 const limit = 16 * 1024;
 function reply(status, data) {
@@ -36,18 +36,20 @@ export function inquiryResult(data) {
 export async function handleInquiry(request, env, fetcher = fetch) {
   if (request.method !== 'POST') return reply(405, { saved: false, error: 'method_not_allowed' });
   if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') return reply(415, { saved: false, error: 'json_required' });
-  let base, form, origins;
-  try {
-    base = apiBase(env.RXCMS_API_BASE, 'RXCMS_API_BASE');
-    if (base.pathname !== '/' || !env.RXCMS_FORM_KEY || !env.TURNSTILE_SECRET_KEY) throw new Error('configuration');
-    form = segment(env.RXCMS_FORM_NAME || 'contact', 'form name');
-    origins = (env.INQUIRY_ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean).map(s => {
-      const url = apiBase(s, 'INQUIRY_ALLOWED_ORIGINS');
-      if (url.pathname !== '/') throw new Error('configuration');
-      return url.origin;
-    });
-    if (!origins.length) throw new Error('configuration');
-  } catch { return reply(503, { saved: false, error: 'inquiry_not_configured' }); }
+  // reason: fixed code naming the variable and the problem (src/lib/content/http.mjs runtimeBase), never its value.
+  const notConfigured = reason => reply(503, { saved: false, error: 'inquiry_not_configured', reason });
+  const { base, problem } = runtimeBase(env.RXCMS_API_BASE, 'RXCMS_API_BASE');
+  const absent = problem || missing(env, 'RXCMS_FORM_KEY') || missing(env, 'TURNSTILE_SECRET_KEY');
+  if (absent) return notConfigured(absent);
+  let form;
+  try { form = segment(env.RXCMS_FORM_NAME?.trim() || 'contact', 'form name'); } catch { return notConfigured('invalid:RXCMS_FORM_NAME'); }
+  const origins = [];
+  for (const entry of (env.INQUIRY_ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean)) {
+    const checked = runtimeBase(entry, 'INQUIRY_ALLOWED_ORIGINS');
+    if (checked.problem) return notConfigured(checked.problem);
+    origins.push(checked.base.origin);
+  }
+  if (!origins.length) return notConfigured('missing:INQUIRY_ALLOWED_ORIGINS');
   const origin = request.headers.get('origin');
   if (!origins.includes(origin)) return reply(403, { saved: false, error: 'origin_not_allowed' });
   let body;
@@ -74,7 +76,7 @@ export async function handleInquiry(request, env, fetcher = fetch) {
   try {
     const verification = await fetcher('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
-      body: new URLSearchParams({ secret: env.TURNSTILE_SECRET_KEY, response: body.turnstileToken }),
+      body: new URLSearchParams({ secret: env.TURNSTILE_SECRET_KEY.trim(), response: body.turnstileToken }),
     });
     if (!verification.ok) throw new Error('verification_unavailable');
     const result = await verification.json();
@@ -87,15 +89,15 @@ export async function handleInquiry(request, env, fetcher = fetch) {
   try {
     const response = await fetcher(new URL(`/api/v1/forms/${encodeURIComponent(form)}`, base), {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
-      headers: { Authorization: `Bearer ${env.RXCMS_FORM_KEY}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: { Authorization: `Bearer ${env.RXCMS_FORM_KEY.trim()}`, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify(payload),
     });
     if (response.status !== 201) {
-      return reply(502, { saved: [400, 401, 402, 403, 404, 429].includes(response.status) ? false : null, error: 'upstream_failed' });
+      return reply(502, { saved: [400, 401, 402, 403, 404, 429].includes(response.status) ? false : null, error: 'upstream_failed', reason: `upstream:${response.status}` });
     }
     return reply(201, inquiryResult(await response.json()));
   } catch {
     // A timeout may happen AFTER saving. No automatic retry of a non-idempotent POST.
-    return reply(502, { saved: null, error: 'receipt_unconfirmed' });
+    return reply(502, { saved: null, error: 'receipt_unconfirmed', reason: 'upstream' });
   }
 }

@@ -1,13 +1,32 @@
 // Build/server only. Never import content clients from a browser <script>.
+// A rejected value throws an Error whose message names the variable and whose reason is a fixed code
+// (not_url, not_https, has_query); neither ever contains the value.
 export function apiBase(value, name) {
+  const fail = (message, reason) => Object.assign(new Error(message), { reason });
   let url;
-  try { url = new URL(value); } catch { throw new Error(`${name} must be an absolute URL.`); }
+  try { url = new URL(value); } catch { throw fail(`${name} must be an absolute URL.`, 'not_url'); }
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) {
-    throw new Error(`${name} requires HTTPS (HTTP is allowed only on loopback for local testing).`);
+    throw fail(`${name} requires HTTPS (HTTP is allowed only on loopback for local testing).`, 'not_https');
   }
-  if (url.username || url.password || url.search || url.hash) throw new Error(`${name} must not contain credentials, query or fragment.`);
+  if (url.username || url.password || url.search || url.hash) throw fail(`${name} must not contain credentials, query or fragment.`, 'has_query');
   return url;
 }
+
+/**
+ * Runtime check of a base-URL variable (origin only) for on-demand search and inquiries: { base } or { problem } with a
+ * fixed reason code that names only the variable and the kind of problem, never the value: missing:<NAME>,
+ * invalid:<NAME>:not_url | not_https | has_query | has_path. Surrounding whitespace is ignored; quotes are not (not_url).
+ */
+export function runtimeBase(value, name) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text) return { problem: `missing:${name}` };
+  let base;
+  try { base = apiBase(text, name); } catch (error) { return { problem: `invalid:${name}:${error.reason || 'not_url'}` }; }
+  return base.pathname === '/' ? { base } : { problem: `invalid:${name}:has_path` };
+}
+
+/** Reason code for a missing secret (empty or whitespace only), else null. */
+export const missing = (env, name) => (typeof env[name] === 'string' && env[name].trim() ? null : `missing:${name}`);
 
 export class ContentError extends Error {
   constructor(source, status) { super(`${source} request failed (${status}); build stopped.`); this.status = status; }

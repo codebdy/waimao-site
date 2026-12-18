@@ -101,3 +101,24 @@ test('search is bundled for static Cloudflare + RXCMS only, one function per lan
   assert.throws(() => resolveDeployment({ ...settings, content: { source: 'local' } }), /search/);
   assert.throws(() => resolveDeployment({ ...settings, search: { provider: 'algolia' } }), /search.provider/);
 });
+
+test('search 503 carries a fixed reason code in X-Search-Unavailable; the page and log never hold a value', async () => {
+  const secret = 'sk-SENTINEL-9f3a';
+  const logged = [];
+  const original = console.error;
+  console.error = (...args) => logged.push(args.join(' '));
+  const cases = [
+    [{ RXCMS_API_BASE: `https://${secret}.example.com/v1`, RXCMS_SITE_KEY: secret }, async () => Response.json({ items: [] }), 'invalid:RXCMS_API_BASE:has_path'],
+    [{ RXCMS_API_BASE: env.RXCMS_API_BASE, RXCMS_SITE_KEY: ' ' }, async () => Response.json({ items: [] }), 'missing:RXCMS_SITE_KEY'],
+    [{ ...env, RXCMS_SITE_KEY: secret }, async () => new Response('down', { status: 502 }), 'upstream:502'],
+  ];
+  try {
+    for (const [vars, fetcher, reason] of cases) {
+      const response = await handleSearch(request('pumpe'), vars, shell, fetcher);
+      assert.equal(response.status, 503);
+      assert.equal(response.headers.get('X-Search-Unavailable'), reason);
+      assert.ok(!(await response.text()).includes('SENTINEL'));
+    }
+  } finally { console.error = original; }
+  assert.ok(logged.length === 3 && logged.every(line => !line.includes('SENTINEL')), 'log lines name the variable, not its value');
+});

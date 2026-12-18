@@ -123,3 +123,36 @@ test('inquiry forwards exactly the RXCMS/kingnod-v2 visitor fields; name is opti
   const named = [...new Set([...form.matchAll(/\sname="([^"]+)"/g)].map(match => match[1]))].sort();
   assert.deepEqual(named, ['company', 'email', 'message', 'mobile', 'name', 'phone'], 'Form fields must stay name/email/mobile/company/message (+ honeypot phone)');
 });
+
+test('a 503 names the configuration problem by a fixed reason code, never by the value', async () => {
+  const secret = 'sk-SENTINEL-9f3a';
+  const cases = [
+    [{ RXCMS_API_BASE: '' }, 'missing:RXCMS_API_BASE'],
+    [{ RXCMS_API_BASE: `"https://api.example.com"` }, 'invalid:RXCMS_API_BASE:not_url'],
+    [{ RXCMS_API_BASE: 'http://api.example.com' }, 'invalid:RXCMS_API_BASE:not_https'],
+    [{ RXCMS_API_BASE: 'https://api.example.com/api/v1' }, 'invalid:RXCMS_API_BASE:has_path'],
+    [{ RXCMS_API_BASE: `https://api.example.com/?k=${secret}` }, 'invalid:RXCMS_API_BASE:has_query'],
+    [{ RXCMS_FORM_KEY: '  ' }, 'missing:RXCMS_FORM_KEY'],
+    [{ TURNSTILE_SECRET_KEY: undefined }, 'missing:TURNSTILE_SECRET_KEY'],
+    [{ RXCMS_FORM_NAME: `bad/${secret}` }, 'invalid:RXCMS_FORM_NAME'],
+    [{ INQUIRY_ALLOWED_ORIGINS: ' , ' }, 'missing:INQUIRY_ALLOWED_ORIGINS'],
+    [{ INQUIRY_ALLOWED_ORIGINS: 'https://www.example.com/contact' }, 'invalid:INQUIRY_ALLOWED_ORIGINS:has_path'],
+  ];
+  for (const [change, reason] of cases) {
+    const response = await handleInquiry(request(), { ...env, RXCMS_FORM_KEY: secret, ...change }, () => { throw new Error('must not fetch'); });
+    const text = await response.text();
+    assert.equal(response.status, 503);
+    assert.deepEqual(JSON.parse(text), { saved: false, error: 'inquiry_not_configured', reason });
+    assert.ok(!text.includes('SENTINEL') && !text.includes('example.com'), 'no value or part of one in the answer');
+  }
+  // Pasted surrounding whitespace is ignored.
+  let sent;
+  const padded = { ...env, RXCMS_API_BASE: ' https://api.example.com/\n', RXCMS_FORM_KEY: ` ${secret}\r\n` };
+  const ok = await handleInquiry(request(), padded, async (url, options) => {
+    if (String(url).includes('siteverify')) return verified();
+    sent = options.headers.Authorization;
+    return Response.json({ id: 1, ok: true, spam: false }, { status: 201 });
+  });
+  assert.equal(ok.status, 201);
+  assert.equal(sent, `Bearer ${secret}`);
+});

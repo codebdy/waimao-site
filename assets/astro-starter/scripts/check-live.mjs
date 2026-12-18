@@ -23,8 +23,13 @@ const results = [];
 const check = async (label, request, expected) => {
   try {
     const response = await fetch(request, { redirect: 'manual', signal: AbortSignal.timeout(20000) });
-    const body = (await response.text()).slice(0, 200).replace(/\s+/g, ' ');
-    results.push({ label, ok: response.status === expected, line: `${response.status} (expected ${expected}) ${response.status === expected ? '' : body}` });
+    const text = await response.text();
+    // A 503 names its cause by a fixed reason code (search: X-Search-Unavailable header; inquiry: JSON reason), e.g.
+    // missing:RXCMS_SITE_KEY or invalid:RXCMS_API_BASE:has_path; never a value.
+    let reason = response.headers.get('X-Search-Unavailable');
+    try { reason ||= JSON.parse(text).reason; } catch {}
+    const body = text.slice(0, 200).replace(/\s+/g, ' ');
+    results.push({ label, ok: response.status === expected, line: `${response.status} (expected ${expected})${reason ? ` reason=${reason}` : ''} ${response.status === expected || reason ? '' : body}` });
   } catch (error) { results.push({ label, ok: false, line: `request failed: ${error.message}` }); }
 };
 const navigate = (label, url, expected) => new Promise(done => {
@@ -32,7 +37,8 @@ const navigate = (label, url, expected) => new Promise(done => {
     headers: { 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Site': 'none', Accept: 'text/html' } }, response => {
     response.resume();
     const status = response.statusCode;
-    results.push({ label, ok: status === expected, line: `${status} (expected ${expected})${status === 404 ? ' - the browser gets the 404 page' : ''}` });
+    const reason = response.headers['x-search-unavailable'];
+    results.push({ label, ok: status === expected, line: `${status} (expected ${expected})${reason ? ` reason=${reason}` : ''}${status === 404 ? ' - the browser gets the 404 page' : ''}` });
     done();
   });
   request.on('timeout', () => request.destroy(new Error('timeout')));
@@ -52,6 +58,6 @@ if (results.some(row => !row.ok)) {
   if (results.some(row => !row.ok && row.label.endsWith('browser navigation') && row.line.startsWith('404'))) {
     console.log('\nBrowser navigation got 404: on Cloudflare Workers the static-asset layer answered before the Worker. List the on-demand routes in assets.run_worker_first in wrangler.jsonc (waimao-site references/deployment.md).');
   }
-  console.log('\n503 here means the platform runtime is missing its variables (Secrets). Add them in the platform dashboard (see the README, runtime variables); build variables do not reach the runtime.');
+  console.log('\n503 here means the platform runtime is missing its variables (Secrets) or a value has the wrong form; reason= names which (missing:<NAME> = not set in the runtime; invalid:<NAME>:not_url | not_https | has_query | has_path = fix the value, the base URL is https://host with no path; upstream[:status] = the CMS request failed). Add or fix them in the platform dashboard (see the README, runtime variables); build variables do not reach the runtime.');
   process.exit(1);
 }

@@ -9,7 +9,7 @@
 //     product_category → /products/categories/<slug>/, post → /posts/<slug>/, post_category → /posts/categories/<slug>/;
 //     only to pages this build generated in this language.
 //   - Search backend failure: 503 + Retry-After (temporary), noindex.
-import { apiBase, getJSON } from './content/http.mjs';
+import { getJSON, missing, runtimeBase } from './content/http.mjs';
 import { productHref, productCategoryHref, postHref, postCategoryHref } from './paths.mjs';
 
 export const SEARCH_MAX_LENGTH = 200;
@@ -38,12 +38,13 @@ export function searchResult(entry) {
 
 /** Calls RXCMS search once, retrying one time on network errors and 5xx (4xx is a definite answer). */
 export async function rxcmsSearch(env, query, locale, fetcher = fetch) {
-  const base = apiBase(env.RXCMS_API_BASE, 'RXCMS_API_BASE');
-  if (base.pathname !== '/' || !env.RXCMS_SITE_KEY) throw new Error('Search is not configured.');
+  const { base, problem } = runtimeBase(env.RXCMS_API_BASE, 'RXCMS_API_BASE');
+  const reason = problem || missing(env, 'RXCMS_SITE_KEY');
+  if (reason) throw Object.assign(new Error('Search is not configured.'), { reason });
   const url = new URL('/api/v1/search', base);
   url.searchParams.set('q', query);
   if (locale) url.searchParams.set('locale', locale);
-  const headers = { Authorization: `Bearer ${env.RXCMS_SITE_KEY}`, Accept: 'application/json' };
+  const headers = { Authorization: `Bearer ${env.RXCMS_SITE_KEY.trim()}`, Accept: 'application/json' };
   const once = async () => (await getJSON(url, headers, fetcher, 'RXCMS search')).data;
   let data;
   try { data = await once(); } catch (error) {
@@ -83,9 +84,13 @@ export async function handleSearch(request, env, loadShell, fetcher = fetch) {
   if (!query) return respond(html, 200);
   const page = html.replace('id="site-search-query"', () => `id="site-search-query" value="${escapeHtml(query)}"`);
   let items;
-  try { items = await rxcmsSearch(env, query, data.cmsLocale, fetcher); } catch {
+  try { items = await rxcmsSearch(env, query, data.cmsLocale, fetcher); } catch (error) {
+    // X-Search-Unavailable: fixed reason code (missing:/invalid:<variable>…, upstream[:status]) so the cause shows from
+    // outside (npm run check:live prints it); never a value. The log line names the variable or endpoint path only.
+    const reason = error?.reason || (typeof error?.status === 'number' ? `upstream:${error.status}` : 'upstream');
+    console.error('search unavailable:', reason, error?.message);
     return respond(page.replace(PLACEHOLDER, () => `<p>${fill(data.text.unavailable, query)} <a class="underline" href="${escapeHtml(data.contactHref)}">${escapeHtml(data.text.contact)}</a></p>`),
-      503, { 'Retry-After': SEARCH_RETRY_AFTER });
+      503, { 'Retry-After': SEARCH_RETRY_AFTER, 'X-Search-Unavailable': reason });
   }
   // Only pages this build generated in this language: no link to a missing translation, a redirect or a 404.
   const generated = new Set(data.pages);
