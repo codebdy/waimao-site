@@ -1,10 +1,9 @@
-import { apiBase, ContentError, getJSON, segment, uniqueSlugs } from './http.mjs';
+import { apiBase, ContentError, rxcmsBase, getJSON, segment, uniqueSlugs } from './http.mjs';
 import { markdownHTML, plainText } from './richtext.mjs';
 
 const types = ['product', 'post', 'product_category', 'post_category', 'tag', 'user'];
 export function createRXCMSClient(env, fetcher = fetch) {
-  const base = apiBase(env.RXCMS_API_BASE, 'RXCMS_API_BASE');
-  if (base.pathname !== '/') throw new Error('RXCMS_API_BASE must be the service origin, without /api/v1.');
+  const base = rxcmsBase(env.RXCMS_API_BASE);
   if (!env.RXCMS_SITE_KEY) throw new Error('Set RXCMS_SITE_KEY in the build/server environment.');
   const headers = { Authorization: `Bearer ${env.RXCMS_SITE_KEY}`, Accept: 'application/json' };
   const read = async (path, query = {}) => {

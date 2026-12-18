@@ -43,7 +43,7 @@ Workers 上运行时变量要选 Secret：后台加的明文（Text）变量会�
 > - （有询盘表单时）`RXCMS_FORM_KEY`、`TURNSTILE_SECRET_KEY`、`INQUIRY_ALLOWED_ORIGINS`：取值见网站 README 的「询盘」一节
 >
 > 保存后重新部署一次（或等下一次自动部署），再打开 `<正式网址>/search/?q=<产品词>` 看到结果即生效。**未配置则搜索与询盘不可用**（搜索页显示暂时不可用，询盘提交失败）。
-> 配了仍是 503 时看返回的 reason（`npm run check:live` 会打印；搜索在响应头 `X-Search-Unavailable`，询盘在返回 JSON 的 `reason`）：`missing:<变量名>` 是运行时没读到这个变量（配错了地方、配在别的 Worker 上或保存后没部署）；`invalid:RXCMS_API_BASE:has_path`、`not_https`、`not_url`、`has_query` 是值的格式不对，接口地址只写 `https://域名`，不带路径、引号和参数；`upstream` 是 CMS 请求失败。reason 只含变量名和类别，不含变量值。
+> 配了仍是 503 时看返回的 reason（`npm run check:live` 会打印；搜索在响应头 `X-Search-Unavailable`，询盘在返回 JSON 的 `reason`）：`missing:<变量名>` 是运行时没读到这个变量（配错了地方、配在别的 Worker 上或保存后没部署）；`invalid:RXCMS_API_BASE:has_path`、`not_https`、`not_url`、`has_query` 是值的格式不对，接口地址写 `https://域名`（与 kingnod-v2 相同，首尾空白、结尾的 `/`、`/graphql`、`/rxcms` 会自动去掉，构建与运行时同一处处理；其他路径如 `/api/v1`、`http://`、两端引号、查询参数仍报错）；`upstream` 是 CMS 请求失败。reason 只含变量名和类别，不含变量值。
 
 ## Vercel
 

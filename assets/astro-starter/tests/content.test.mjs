@@ -287,3 +287,25 @@ test('related products and articles follow the kingnod-v2 rules', async () => {
   assert.deepEqual(postsLinkingToProduct(products[0], posts, find).map(p => p.slug), ['r', 'p']);
   assert.deepEqual(postsLinkingToProduct(products[4], posts, find), []);
 });
+
+test('RXCMS_API_BASE is normalized once, as kingnod-v2 client.ts, for the build client and the runtime routes alike', async () => {
+  const { rxcmsBase, runtimeBase } = await import('../src/lib/content/http.mjs');
+  const origin = 'https://cms.example.test';
+  // trim, trailing slashes, then a trailing /graphql, then a trailing /rxcms (kingnod-v2 order).
+  for (const raw of [`${origin}/graphql`, `${origin}/rxcms`, `${origin}//`, `  ${origin}/ \n`, `${origin}/graphql/`, `${origin}/rxcms/graphql`]) {
+    assert.equal(rxcmsBase(raw).href, `${origin}/`, raw);
+    assert.equal(runtimeBase(raw, 'RXCMS_API_BASE', rxcmsBase).base?.href, `${origin}/`, raw);
+    const urls = [];
+    const client = createRXCMSClient({ RXCMS_API_BASE: raw, RXCMS_SITE_KEY: 'k' }, async url => { urls.push(url.href); return page([], 0, 1, 1); });
+    await client.listAll('product', { locale: 'en', pageSize: 1 });
+    assert.ok(urls[0].startsWith(`${origin}/api/v1/`), raw);
+  }
+  // Nothing else is stripped: other paths and the other problems keep their reason codes.
+  for (const [raw, reason] of [[`${origin}/api/v1`, 'has_path'], [`${origin}/graphql/rxcms`, 'has_path'],
+    ['http://cms.example.test/graphql', 'not_https'], [`${origin}/?a=1`, 'has_query'], [`"${origin}/rxcms"`, 'not_url']]) {
+    assert.equal(runtimeBase(raw, 'RXCMS_API_BASE', rxcmsBase).problem, `invalid:RXCMS_API_BASE:${reason}`, raw);
+    assert.throws(() => createRXCMSClient({ RXCMS_API_BASE: raw, RXCMS_SITE_KEY: 'k' }), raw);
+  }
+  // Other base variables are not normalized this way.
+  assert.equal(runtimeBase(`${origin}/rxcms`, 'INQUIRY_ALLOWED_ORIGINS').problem, 'invalid:INQUIRY_ALLOWED_ORIGINS:has_path');
+});

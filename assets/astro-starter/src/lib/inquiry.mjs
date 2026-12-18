@@ -1,4 +1,4 @@
-import { missing, runtimeBase, segment } from './content/http.mjs';
+import { missing, runtimeBase, rxcmsBase, segment } from './content/http.mjs';
 
 const limit = 16 * 1024;
 function reply(status, data) {
@@ -38,7 +38,7 @@ export async function handleInquiry(request, env, fetcher = fetch) {
   if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') return reply(415, { saved: false, error: 'json_required' });
   // reason: fixed code naming the variable and the problem (src/lib/content/http.mjs runtimeBase), never its value.
   const notConfigured = reason => reply(503, { saved: false, error: 'inquiry_not_configured', reason });
-  const { base, problem } = runtimeBase(env.RXCMS_API_BASE, 'RXCMS_API_BASE');
+  const { base, problem } = runtimeBase(env.RXCMS_API_BASE, 'RXCMS_API_BASE', rxcmsBase);
   const absent = problem || missing(env, 'RXCMS_FORM_KEY') || missing(env, 'TURNSTILE_SECRET_KEY');
   if (absent) return notConfigured(absent);
   let form;

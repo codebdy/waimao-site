@@ -15,7 +15,7 @@
 
 ## 认证与服务状态
 
-网站侧沿用 `RXCMS_API_BASE`（服务源，不包含 `/api/v1` 或 `/graphql`）和 `RXCMS_SITE_KEY` 配置约定。这是网站消费端的环境变量命名，不是后端的 YAML 配置字段。请求带 `Authorization: Bearer <site-key>`，也支持 `X-Api-Key`。
+网站侧沿用 `RXCMS_API_BASE`（服务源，不包含 `/api/v1`；与 kingnod-v2 相同，首尾空白、结尾的 `/`、`/graphql`、`/rxcms` 由 `src/lib/content/http.mjs` 的 `rxcmsBase()` 自动去掉，其他路径报错）和 `RXCMS_SITE_KEY` 配置约定。这是网站消费端的环境变量命名，不是后端的 YAML 配置字段。请求带 `Authorization: Bearer <site-key>`，也支持 `X-Api-Key`。
 
 ### 环境变量：沿用 kingnod-v2 的方式
 

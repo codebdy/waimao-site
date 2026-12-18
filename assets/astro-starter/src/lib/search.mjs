@@ -9,7 +9,7 @@
 //     product_category → /products/categories/<slug>/, post → /posts/<slug>/, post_category → /posts/categories/<slug>/;
 //     only to pages this build generated in this language.
 //   - Search backend failure: 503 + Retry-After (temporary), noindex.
-import { getJSON, missing, runtimeBase } from './content/http.mjs';
+import { getJSON, missing, runtimeBase, rxcmsBase } from './content/http.mjs';
 import { productHref, productCategoryHref, postHref, postCategoryHref } from './paths.mjs';
 
 export const SEARCH_MAX_LENGTH = 200;
@@ -38,7 +38,7 @@ export function searchResult(entry) {
 
 /** Calls RXCMS search once, retrying one time on network errors and 5xx (4xx is a definite answer). */
 export async function rxcmsSearch(env, query, locale, fetcher = fetch) {
-  const { base, problem } = runtimeBase(env.RXCMS_API_BASE, 'RXCMS_API_BASE');
+  const { base, problem } = runtimeBase(env.RXCMS_API_BASE, 'RXCMS_API_BASE', rxcmsBase);
   const reason = problem || missing(env, 'RXCMS_SITE_KEY');
   if (reason) throw Object.assign(new Error('Search is not configured.'), { reason });
   const url = new URL('/api/v1/search', base);
