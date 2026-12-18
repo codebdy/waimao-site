@@ -53,3 +53,25 @@ test('CommonJS packages that require() ESM-only dependencies are bundled for ser
     assert.match(config, /command === 'build'/, 'Apply ssr.noExternal only when command === "build"');
   }
 });
+
+test('Workers server output: browser navigations to on-demand routes reach the Worker (run_worker_first)', async () => {
+  // Without it, Cloudflare answers navigation requests (Sec-Fetch-Mode: navigate) from the asset layer: 404 page for
+  // on-demand pages and 405 for no-JS form posts, although plain curl reaches the Worker. Checks the project's
+  // wrangler.jsonc when present (Workers server output only), otherwise the starter example.
+  const { readFile, readdir } = await import('node:fs/promises');
+  const own = await readFile(new URL('../wrangler.jsonc', import.meta.url), 'utf8').catch(() => null);
+  const text = own ?? await readFile(new URL('../config/cloudflare-server/wrangler.jsonc.example', import.meta.url), 'utf8');
+  const config = JSON.parse(text.split(/\r?\n/).filter(line => !line.trim().startsWith('//')).join('\n'));
+  const patterns = config.assets?.run_worker_first;
+  assert.ok(Array.isArray(patterns), 'assets.run_worker_first must list the on-demand routes (true would send every static file through the Worker)');
+  const matches = path => patterns.some(p => !p.startsWith('!') && (p.endsWith('/*') ? path === p.slice(0, -2) || path.startsWith(p.slice(0, -1)) : path === p));
+  const pages = new URL('../src/pages/', import.meta.url);
+  const files = (await readdir(pages, { recursive: true })).map(f => f.replace(/\\/g, '/')).filter(f => /\.(astro|ts|js|mjs)$/.test(f));
+  for (const file of files) {
+    if (/export\s+const\s+prerender\s*=\s*true/.test(await readFile(new URL(file, pages), 'utf8'))) continue;
+    const route = ('/' + file.replace(/\.[^.]+$/, '').replace(/(^|\/)index$/, '')).replace(/\/$/, '') || '/';
+    const dynamic = route.indexOf('[');
+    const ok = dynamic === -1 ? matches(route) && (route === '/' || matches(`${route}/`)) : matches(`${route.slice(0, dynamic)}x/`);
+    assert.ok(ok, `${file} is rendered on demand: add its route to assets.run_worker_first in wrangler.jsonc`);
+  }
+});

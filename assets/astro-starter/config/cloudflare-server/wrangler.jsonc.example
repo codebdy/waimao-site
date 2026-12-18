@@ -3,6 +3,15 @@
   // The current Astro adapter supplies its generated entrypoint/configuration.
   // Runtime credentials (RXCMS_API_BASE, RXCMS_SITE_KEY) go in the dashboard: Worker → Settings → Variables and
   // Secrets, type Secret. keep_vars stops wrangler deploy from deleting plain-text variables added there.
+  // run_worker_first: browsers send page loads and no-JS form posts as navigation requests (Sec-Fetch-Mode: navigate);
+  // since compatibility date 2025-04-01 (assets_navigation_prefers_asset_serving) the asset layer answers those
+  // itself and, with no matching file, returns 404 (GET) or 405 (POST) without calling the Worker. Plain curl still
+  // reaches the Worker, so only a browser shows the 404. List every on-demand route here (under server output every
+  // page without `prerender = true`, plus API routes); "/x/*" also matches "/x/". Static pages and unknown URLs stay
+  // with the asset layer. tests/deployment.test.mjs checks the list against src/pages.
   "name": "waimao-site",
-  "keep_vars": true
+  "keep_vars": true,
+  "assets": {
+    "run_worker_first": ["/", "/contact", "/contact/*", "/privacy-policy", "/privacy-policy/*", "/api/*"]
+  }
 }

@@ -63,7 +63,7 @@ Workers 上运行时变量要选 Secret：后台加的明文（Text）变量会�
 ## Cloudflare Workers：server
 
 1. 设置 `output: 'server'`、`deployTarget: 'cloudflare'`，安装与当前 Astro 相容的 @astrojs/cloudflare 和 Wrangler 并提交锁文件。
-2. 采用当前适配器的 Workers 部署方式。仅在此分支将 config/cloudflare-server/wrangler.jsonc.example 复制到网站根目录为 wrangler.jsonc，修改项目名；绑定、兼容标志和实际账户配置按项目添加。静态 Pages 不复制该示例。不要复制旧版 Pages 的 `_worker.js` 输出路径。
+2. 采用当前适配器的 Workers 部署方式。仅在此分支将 config/cloudflare-server/wrangler.jsonc.example 复制到网站根目录为 wrangler.jsonc，修改项目名；绑定、兼容标志和实际账户配置按项目添加。静态 Pages 不复制该示例。不要复制旧版 Pages 的 `_worker.js` 输出路径。示例里的 `assets.run_worker_first` 要列出全部按需渲染的路由（server 模式下没写 `prerender = true` 的页面，以及 `/api/*`），增删按需页面时同步，`npm test` 会核对：兼容日期 2025-04-01 起（兼容标志 `assets_navigation_prefers_asset_serving`，Cloudflare 官方文档 Compatibility flags），浏览器发出的导航请求（`Sec-Fetch-Mode: navigate`）由静态资源层直接应答，找不到文件就返回 404 页（无 JS 的表单 POST 返回 405），根本不进 Worker；普通 curl 不带这个请求头，照样进 Worker，所以测不出来。按需渲染的页面要用浏览器或带导航请求头的请求实测（`npm run check:live` 已带这一项）。
 3. 构建读取文件中的 output=server、deployTarget=cloudflare；若使用 SITE_OUTPUT / DEPLOY_TARGET 覆盖，确保构建进程实际取得它们。用 `npm run build` 生成适配器产物；在 Workers Git 集成配置相同构建命令及 `npx wrangler deploy` 部署命令，或由已授权用户在构建后执行该部署命令。
 4. 通过平台 secret / bindings 配置运行时凭据。构建期密钥与运行时密钥分开核对，不能假定配置一边就会同步另一边。Workers 的两处入口：Worker → Settings → Variables and Secrets 是运行时（按需渲染的搜索页、询盘接口读这里），Settings → Build → Variables and secrets 只给构建用。运行时凭据类型选 Secret：后台加的明文（Text）变量不在 wrangler 配置里时，每次 `wrangler deploy` 推送都会被删掉，除非 wrangler.jsonc 写了 `"keep_vars": true`（starter 示例已带）。只配构建变量时构建成功、静态页正常，线上搜索 503、询盘返回 `inquiry_not_configured`。部署后按 [verification](verification.md)「线上搜索与询盘」实测。
 5. 当前适配器配置与 Node API 兼容性必须核实。只用标准 fetch 的内容层更容易迁移；文件系统写入、邮件 SDK、图片服务、KV/D1 等需要逐项适配。
