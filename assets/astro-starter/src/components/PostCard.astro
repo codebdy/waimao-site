@@ -1,13 +1,24 @@
 ---
 // Article card: the article list, and the "Related articles" row on article and product pages.
-// heading: h2 in the list, h3 under a section heading.
-import { postPath, type Post } from '../data/catalog';
+// heading: h2 in the list, h3 under a section heading. As kingnod-v2 PostCard, the author (avatar when the CMS member
+// has one; name linking to the author page when that page is generated) and the tags (linking to their archives when
+// this language generates them) show when the post has them.
+import { postPath, postTagPath, authorPath, authors, type Post } from '../data/catalog';
+import { i18n } from '../i18n/config.mjs';
+import { useUi } from '../i18n/ui.mjs';
 import { cmsImage } from '../lib/cms-image.mjs';
 interface Props { post: Post; locale?: string; heading?: 'h2' | 'h3'; }
 const { post, locale, heading: Heading = 'h2' } = Astro.props;
+const t = useUi(locale ?? i18n.defaultLocale);
 const cover = cmsImage(post.cover?.url, 'card');
+const author = post.author ? authors.find(item => item.id === post.author!.id) : undefined;
+const avatar = author?.avatar ? cmsImage(author.avatar.url, 'thumb') : undefined;
+const tags = (post.tags ?? []).map(name => ({ name, href: postTagPath(name, locale) }));
 ---
 <article class="flex flex-col gap-4 sm:flex-row">
   {post.cover && <img src={cover.src} srcset={cover.srcset} sizes={cover.srcset ? '(max-width: 639px) 92vw, 224px' : undefined} alt={post.cover.alt} class="h-auto w-full rounded-lg sm:w-56" loading="lazy" decoding="async" />}
-  <div><Heading class="text-xl font-semibold"><a class="underline" href={postPath(post.slug, locale)}>{post.title}</a></Heading><p>{post.description}</p></div>
+  <div><Heading class="text-xl font-semibold"><a class="underline" href={postPath(post.slug, locale)}>{post.title}</a></Heading><p>{post.description}</p>
+    {post.author && <p class="mt-2 flex items-center gap-2 text-sm text-muted" data-post-author>{avatar && <img class="size-6 rounded-full object-cover" src={avatar.src} srcset={avatar.srcset} sizes={avatar.srcset ? '24px' : undefined} alt="" width="24" height="24" loading="lazy" decoding="async" />}{author ? <a class="underline" href={authorPath(author.id)} rel="author">{post.author.name}</a> : <span>{post.author.name}</span>}</p>}
+    {tags.length > 0 && <ul class="mt-2 flex flex-wrap gap-2 text-sm" aria-label={t.articles.tags}>{tags.map(tag => <li class="rounded-full border px-3 py-0.5">{tag.href ? <a href={tag.href} rel="tag">#{tag.name}</a> : `#${tag.name}`}</li>)}</ul>}
+  </div>
 </article>

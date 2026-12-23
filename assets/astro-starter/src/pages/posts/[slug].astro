@@ -35,6 +35,9 @@ const Content = rendered?.Content ?? null;
 const htmlLang = i18n.locales.find(item => item.code === locale)!.htmlLang;
 // Byline links only to an author page that is actually generated (default language, member signed a post there).
 const authorUrl = post.author && authors.some(author => author.id === post.author!.id) ? authorPath(post.author.id) : null;
+// Byline avatar (kingnod-v2 PostPage): the CMS member's avatar when there is one.
+const authorAvatar = post.author ? authors.find(author => author.id === post.author!.id)?.avatar : undefined;
+const avatar = authorAvatar ? cmsImage(authorAvatar.url, 'thumb') : undefined;
 const imageUrls = [...(post.cover ? [post.cover.url] : []), ...optimized.map(image => canonicalUrl(image.src, settings.site))];
 // Inquiry cards and body links store the default /contact/ path; point them at this language's contact page.
 const cms = headingOutline(post.contentHtml?.replaceAll(`href="${CONTACT_PATH}"`, `href="${contactPath(locale)}"`) ?? '');
@@ -91,7 +94,8 @@ const schema = [
     </ArticleOutline>
     <div class:list={['min-w-0', outline.length > 0 && 'lg:col-start-2 lg:row-start-1']}>
     <div class="content-body">
-    {(post.author || post.publishedAt) && <p class="mb-4 text-sm text-slate-600">
+    {(post.author || post.publishedAt) && <p class="mb-4 flex flex-wrap items-center gap-x-1 text-sm text-slate-600">
+      {avatar && <img class="me-1 size-7 rounded-full object-cover" src={avatar.src} srcset={avatar.srcset} sizes={avatar.srcset ? '28px' : undefined} alt="" width="28" height="28" decoding="async" />}
       {post.author && (authorUrl ? <a class="underline" href={authorUrl} rel="author">{post.author.name}</a> : <span>{post.author.name}</span>)}
       {post.author && post.publishedAt && ' · '}
       {post.publishedAt && <time datetime={post.publishedAt}>{dateLabel(post.publishedAt)}</time>}

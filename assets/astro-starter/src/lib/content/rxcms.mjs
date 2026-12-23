@@ -77,7 +77,12 @@ export function mapRXEntry(entry) {
     seoTitle: plainText(data.meta?.seoTitle || title),
     seoDescription: plainText(data.meta?.seoDescription || data.description),
     contentHtml: markdownHTML(data.content),
-    extraContentHtml: [data.content2, data.content3, data.features].filter(Boolean).map(markdownHTML),
+    // Products (kingnod-v2 ProductInfoTabs / ProductDetail): content2 = packaging, content3 = shipping, each its own
+    // section of the product information; features = one feature per line (a leading list marker is dropped), listed
+    // under "Features".
+    packagingHtml: String(data.content2 || '').trim() ? markdownHTML(data.content2) : '',
+    shippingHtml: String(data.content3 || '').trim() ? markdownHTML(data.content3) : '',
+    features: String(data.features || '').split(/\r?\n/).map(line => plainText(line.replace(/^\s*(?:[-*+•]|\d+[.)])\s+/, ''))).filter(Boolean),
     specifications: [],
     media: (data.medias || (data.cover ? [data.cover] : [])).map(stableMedia).filter(Boolean),
     attachments: (data.attachments || []).map(stableMedia).filter(Boolean),

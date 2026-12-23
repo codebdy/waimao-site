@@ -48,7 +48,8 @@ function inspectHTML(html) {
       if (name === 'nav' && inOutline) inOutlineNav = true;
       if (name === 'a' && inOutlineNav) outline.push(attrs.href);
       if (name === 'section' && attrs['data-related']) inRelated = attrs['data-related'];
-      if (name === 'a' && inRelated) related[inRelated].push(attrs.href);
+      // Item links only: an article card's author and tag links (rel author / tag) are not related items.
+      if (name === 'a' && inRelated && !['author', 'tag'].includes(attrs.rel)) related[inRelated].push(attrs.href);
       if (name === 'script') inScript = true;
       if (name === 'script' && attrs.type === 'application/ld+json') json = '';
     },
@@ -381,6 +382,25 @@ globalThis.fetch = async input => {
       const news = htmlPages.get('/posts/sample-news/').tags.filter(tag => tag.name === 'a').map(tag => tag.attrs.href);
       assert.ok(news.includes('/posts/tags/Packaging/') && news.includes('/posts/tags/Pool%20care/') && news.includes('/posts/categories/news/'));
       assert.ok(htmlPages.get('/de/posts/sample-news/').tags.some(tag => tag.name === 'a' && tag.attrs.href === '/de/posts/tags/Verpackung/'));
+      // Product card (kingnod-v2 ProductList): category name; no inquiry form and no email here, so no Get a Quote.
+      assert.ok(htmlPages.get('/products/').text.includes('Pumps'));
+      assert.ok(!htmlPages.get('/products/').tags.some(tag => 'data-product-quote' in tag.attrs), 'no quote button without a contact channel');
+      // Product information (kingnod-v2 ProductInfoTabs): Overview / Packaging / Shipping / Documents with a link row; features listed.
+      const pumpPage = htmlPages.get('/products/sample-pump/');
+      assert.ok(pumpPage.tags.some(tag => 'data-product-sections' in tag.attrs), 'section links shown with two or more sections');
+      assert.deepEqual(pumpPage.tags.filter(tag => tag.name === 'a' && tag.attrs.href?.startsWith('#product-')).map(tag => tag.attrs.href),
+        ['#product-overview', '#product-packaging', '#product-shipping', '#product-documents']);
+      for (const id of ['product-overview', 'product-packaging', 'product-shipping', 'product-documents']) assert.ok(pumpPage.tags.some(tag => tag.attrs.id === id), id);
+      assert.ok(pumpPage.text.includes('Packaging example') && pumpPage.text.includes('Delivery example') && pumpPage.text.includes('Sample feature') && !pumpPage.text.includes('- Sample feature'));
+      // Products menu (kingnod-v2 ProductsPopover): categories with their products on every page; View all links.
+      const menuLinks = htmlPages.get('/').tags.filter(tag => tag.name === 'a').map(tag => tag.attrs.href);
+      assert.ok(htmlPages.get('/').tags.some(tag => 'data-products-menu' in tag.attrs));
+      assert.ok(menuLinks.includes('/products/categories/pumps/') && menuLinks.includes('/products/sample-pump/'));
+      assert.ok(htmlPages.get('/').text.includes('View all products') && htmlPages.get('/').text.includes('View all Pumps'));
+      // Article card (kingnod-v2 PostCard): author linking to the author page, and the tags.
+      const cardLinks = htmlPages.get('/posts/').tags.filter(tag => tag.name === 'a').map(tag => tag.attrs.href);
+      assert.ok(cardLinks.includes('/authors/12/') && cardLinks.includes('/posts/tags/Packaging/'));
+      assert.ok(htmlPages.get('/posts/').tags.some(tag => 'data-post-author' in tag.attrs));
     }
     if (variant === 'markdown') {
       const sitemap = await readFile(join(work, 'dist/sitemap.xml'), 'utf8');
@@ -416,6 +436,15 @@ globalThis.fetch = async input => {
     assert.equal(ids.has('export-consent-options'), variant !== 'consent-off');
     assert.ok(remoteScripts.every(src => !src.includes('google')));
     assert.equal(contact.includes('id="inquiry-form"'), variant.startsWith('inquiry-') || isMultilingual);
+    // Product card Get a Quote: to the contact page with "Product: <name>" for the form (kingnod-v2 opens its dialog with it).
+    if (config.inquiry.provider === 'rxcms') {
+      const quotes = htmlPages.get('/products/').tags.filter(tag => 'data-product-quote' in tag.attrs);
+      assert.ok(quotes.length > 0 && quotes.every(tag => tag.attrs.href.startsWith('/contact/?message=Product%3A%20') && tag.attrs.rel === 'nofollow'), 'quote buttons carry the product');
+      if (isMultilingual) assert.ok(htmlPages.get('/de/products/').tags.some(tag => tag.attrs.href?.startsWith('/de/contact/?message=Produkt%3A%20')));
+    }
+    // Footer first column: the site introduction (default language only), no social buttons.
+    assert.ok(htmlPages.get('/').text.includes(config.description));
+    if (isMultilingual) assert.ok(!htmlPages.get('/de/').text.includes(config.description));
     assert.equal(index.includes('href="/posts/"'), ['rxcms', 'wordpress', 'markdown'].includes(variant), 'The posts section is linked only when posts exist');
     if (variant === 'rxcms') {
       const en = '/posts/sample-news/', de = '/de/posts/sample-news/';

@@ -24,7 +24,11 @@ export interface Product {
   description: string;
   specifications: { label: string; value: string }[];
   contentHtml?: string;
-  extraContentHtml?: string[];
+  /** RXCMS content2 / content3 as HTML: the Packaging and Shipping sections of the product information. */
+  packagingHtml?: string;
+  shippingHtml?: string;
+  /** RXCMS features, one per line: the "Features" list. */
+  features?: string[];
   media?: { url: string; alt: string; name?: string; type: string; poster?: string }[];
   attachments?: { url: string; alt?: string; name?: string; type?: string }[];
   relatedSlugs?: string[];

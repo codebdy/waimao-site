@@ -60,6 +60,8 @@
 
 ## 交付前完整性自查（硬性步骤）
 
+页头大菜单、产品卡、产品信息分节、文章卡作者与标签、页脚第一栏的做法见 [page-blueprints](page-blueprints.md)「全站结构与导航」「产品分类页」「产品详情页」；人工自查表里各有一条（`product-card`、`product-sections`、`products-menu`、`post-author-tags`、`footer-identity`）。
+
 网站生成完、向用户交付或部署之前，必须按顺序做完下面四步：
 
 1. `npm run build` 通过。基础页面和必备区块没有 FAIL，WARN 已记下原因。

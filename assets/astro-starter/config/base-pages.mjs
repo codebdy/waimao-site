@@ -82,5 +82,10 @@ export const manualChecks = [
   { key: 'live-check', question: 'After deploying: is npm run check:live fully OK (it also checks that http:// redirects to https://)? If not, does the delivery note give the reason code and the fix (which variable or switch, where in the dashboard)?' },
   { key: 'links', question: 'No dead in-site links in the build, including links inside CMS bodies (unpublished posts linked from content)?' },
   { key: 'blocks-content', question: 'Do the share, outline and related blocks actually show content on the live pages? If a related block is empty everywhere, does the delivery note give the cause and the fix?' },
+  { key: 'product-card', question: 'Product cards: is the category name shown, and does Get a Quote reach the inquiry form with "Product: <name>" in the message (or open the dialog with it, if the site has one; left out when there is no form and no email)?' },
+  { key: 'product-sections', question: 'Product pages: are Overview / Packaging / Shipping / Documents shown only with data, with the section links when there are two or more, and the features as a list?' },
+  { key: 'products-menu', question: 'Products menu: on wide screens does every category with its products open on hover and on keyboard focus, ending with View all products; on phones does each category fold open with View all <category> first?' },
+  { key: 'post-author-tags', question: 'Article cards and the article byline: when posts have an author (avatar) and tags, are they shown, linking to the author page and the tag archives?' },
+  { key: 'footer-identity', question: 'Footer first column: the site introduction, and no social icons, placeholder buttons or popups unless the customer has real profiles? Does a phone number link to wa.me only when the customer confirmed it has WhatsApp?' },
   { key: 'assets', question: 'Are customer assets still missing (favicon, logo, about facts, terms text, certificates)? Are they listed for the customer instead of invented?' },
 ];

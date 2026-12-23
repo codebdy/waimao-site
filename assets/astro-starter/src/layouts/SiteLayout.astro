@@ -3,7 +3,7 @@ import settings from '../../site.config.mjs';
 import { canonicalUrl, serializeJsonLd, hreflangLinks, mergeSchema } from '../lib/seo.mjs';
 import Container from '../components/Container.astro';
 import CookieConsent from '../components/CookieConsent.astro';
-import { getCatalog, pageRoutes, homePath, productListPath, postListPath, contactPath, privacyPath, termsPath, aboutPath, searchEnabled, searchPath } from '../data/catalog';
+import { getCatalog, pageRoutes, categoryMenu, productPath, homePath, productListPath, postListPath, contactPath, privacyPath, termsPath, aboutPath, searchEnabled, searchPath } from '../data/catalog';
 import { i18n } from '../i18n/config.mjs';
 import { languageLinks } from '../i18n/urls.mjs';
 import { useUi } from '../i18n/ui.mjs';
@@ -26,7 +26,17 @@ interface Props {
 const { title, description, noindex = false, schema, locale = i18n.defaultLocale, fullTitle, share, article, cmsSchema } = Astro.props;
 const language = i18n.locales.find(item => item.code === locale)!;
 const t = useUi(locale);
-const { posts } = getCatalog(locale);
+const { posts, products } = getCatalog(locale);
+// Products menu (kingnod-v2 ProductsPopover / ProductMenuGroup): every product category this language generates, with
+// its products in catalog order. Wide screens: a panel on hover or keyboard focus; the first category has its own
+// column, the others stack under columns 2-4, and the last column ends with "View all products". Narrow screens: a
+// "Products" toggle (details) with "All products" first, then each category folding open with "View all <category>"
+// first. Without categories the menu is the plain link to the product list.
+const productGroups = categoryMenu(locale).map(item => ({ title: item.list!.category!.title, path: item.path,
+  products: products.filter(product => product.category?.slug === item.list!.category!.slug) }));
+const columnCount = Math.min(4, productGroups.length);
+const menuColumns = Array.from({ length: columnCount }, () => [] as typeof productGroups);
+productGroups.forEach((group, index) => menuColumns[index < columnCount ? index : 1 + (index - columnCount) % Math.max(columnCount - 1, 1)].push(group));
 const page = pageRoutes.find(page => page.path === Astro.url.pathname);
 const alternates = noindex ? [] : hreflangLinks(page, pageRoutes, i18n, settings.site);
 const switches = languageLinks(page, pageRoutes);
@@ -72,10 +82,30 @@ const graph = mergeSchema([
   </head>
   <body>
     <a class="skip-link" href="#main">{t.nav.skip}</a>
-    <Container class="flex flex-wrap items-center justify-between gap-5 py-5">
+    <Container class="relative flex flex-wrap items-center justify-between gap-5 py-5">
       <a href={homePath(locale)} class="text-lg font-semibold">{settings.name}</a>
       <nav aria-label={t.nav.label} class="flex flex-wrap gap-5">
-        <a href={productListPath(locale)}>{t.nav.products}</a>{posts.length > 0 && <a href={postListPath(locale)}>{t.nav.articles}</a>}<a href={contactPath(locale)}>{t.nav.contact}</a>
+        {productGroups.length === 0 ? <a href={productListPath(locale)}>{t.nav.products}</a> : <div class="group/products" data-products-menu>
+          <a class="relative max-lg:hidden lg:after:absolute lg:after:inset-x-0 lg:after:top-full lg:after:h-6" href={productListPath(locale)}>{t.nav.products}</a>
+          <div class="absolute inset-x-0 top-full z-20 hidden rounded-b-lg bg-white px-(--page-gutter) py-7 shadow-lg lg:group-focus-within/products:grid lg:group-hover/products:grid grid-cols-[repeat(var(--menu-columns),minmax(0,1fr))] gap-x-10" style={`--menu-columns: ${columnCount}`}>
+            {menuColumns.map((column, index) => <div class="min-w-0">
+              {column.map(group => <section class="mb-5"><p class="mb-2 font-semibold"><a class="hover:underline" href={group.path}>{group.title}</a></p>
+                <ul class="space-y-1 text-sm">{group.products.map(product => <li><a class="text-muted hover:text-ink hover:underline" href={productPath(product.slug, locale)}>{product.title}</a></li>)}</ul></section>)}
+              {index === menuColumns.length - 1 && <a class="font-semibold text-brand hover:underline" href={productListPath(locale)}>{t.products.viewAll} <span aria-hidden="true">→</span></a>}
+            </div>)}
+          </div>
+          <details class="group/toggle lg:hidden">
+            <summary class="cursor-pointer list-none [&::-webkit-details-marker]:hidden">{t.nav.products} <span class="inline-block transition-transform group-open/toggle:rotate-180" aria-hidden="true">▾</span></summary>
+            <div class="absolute inset-x-0 top-full z-20 bg-white px-(--page-gutter) py-4 shadow-lg">
+              <a class="block py-2" href={productListPath(locale)}>{t.products.all}</a>
+              {productGroups.map(group => <details class="group/menu">
+                <summary class="flex cursor-pointer list-none items-center justify-between py-2 [&::-webkit-details-marker]:hidden">{group.title} <span class="transition-transform group-open/menu:rotate-180" aria-hidden="true">▾</span></summary>
+                <ul class="ps-4 pb-2 text-sm"><li><a class="block py-1.5" href={group.path}>{t.products.viewAllIn.replace('{name}', group.title)}</a></li>
+                  {group.products.map(product => <li><a class="block py-1.5 text-muted" href={productPath(product.slug, locale)}>{product.title}</a></li>)}</ul>
+              </details>)}
+            </div>
+          </details>
+        </div>}{posts.length > 0 && <a href={postListPath(locale)}>{t.nav.articles}</a>}<a href={contactPath(locale)}>{t.nav.contact}</a>
       </nav>
       {searchEnabled && <form role="search" action={searchPath(locale)} method="get" class="flex gap-2">
         <input name="q" type="search" maxlength="200" required aria-label={t.search.label} placeholder={t.search.placeholder} class="min-w-0 rounded border px-3 py-1" />
@@ -89,6 +119,10 @@ const graph = mergeSchema([
     <footer class="section bg-surface">
       <Container>
         <p>{settings.name}</p>
+        {/* First column as kingnod-v2 blocks/Footer: the site's one-sentence introduction (site.config.mjs description,
+            written in the default language, so only on default-language pages). No social buttons unless the customer has
+            real profiles: no placeholder icons or popups (references/base-pages.md 页脚). */}
+        {locale === i18n.defaultLocale && settings.description && <p class="mt-2 max-w-prose text-muted">{settings.description}</p>}
         <div class="mt-4 flex flex-wrap gap-5">
           <a class="underline" href={aboutPath(locale)}>{t.about.title}</a>
           <a class="underline" href={privacyPath(locale)}>{t.privacy.title}</a>

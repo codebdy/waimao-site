@@ -52,6 +52,17 @@ const crumbs: { name: string; href?: string }[] = [
   ...(categoryHref && categoryName ? [{ name: categoryName, href: categoryHref }] : []),
   { name: product.title },
 ];
+// Product information as kingnod-v2 ProductInfoTabs: sections one after another, each left out without data; with two
+// or more, a sticky row of section links sits on top (plain anchors, no scroll tracking). Overview = the body and the
+// FAQ, Packaging = content2, Shipping = content3, Documents = the attachments. Features (RXCMS features, one per line)
+// are listed under the product information heading (kingnod-v2 ProductDetail).
+const hasBody = Boolean(product.contentHtml || Content);
+const sections = [
+  ...(hasBody || product.faqs?.length ? [{ key: 'overview', label: t.products.overview, title: t.products.overviewTitle }] : []),
+  ...(product.packagingHtml ? [{ key: 'packaging', label: t.products.packaging, title: t.products.packagingTitle, html: product.packagingHtml }] : []),
+  ...(product.shippingHtml ? [{ key: 'shipping', label: t.products.shipping, title: t.products.shippingTitle, html: product.shippingHtml }] : []),
+  ...(product.attachments?.length ? [{ key: 'documents', label: t.products.documents, title: t.products.documentsTitle }] : []),
+];
 const schema = [
   { '@type': 'Product', '@id': `${url}#product`, url, name: product.title, description: product.description,
     mainEntityOfPage: { '@id': `${url}#webpage` }, ...(images.length ? { image: images } : {}),
@@ -76,19 +87,28 @@ const schema = [
         sizes="(max-width: 1024px) 92vw, 960px" class="mb-6 h-auto max-w-full rounded-lg"
         loading={index === 0 ? 'eager' : 'lazy'} fetchpriority={index === 0 ? 'high' : undefined} />)}
       <h2 class="text-2xl font-semibold">{t.products.information}</h2>
+      {product.features?.length ? <><h3 class="mt-6 text-lg font-semibold">{t.products.features}</h3><ul class="mt-2 list-disc ps-6">{product.features.map(feature => <li>{feature}</li>)}</ul></> : null}
       <dl class="mt-6 grid gap-4">{product.specifications.map(spec => <div><dt class="font-semibold">{spec.label}</dt><dd>{spec.value}</dd></div>)}</dl>
       {cmsMedia.map(media => media.type === 'video'
         ? <video class="mt-6 w-full max-w-4xl rounded-lg" src={media.url} poster={media.poster} aria-label={media.alt || undefined} controls playsinline preload="metadata" data-hls={media.hls ? '' : undefined}></video>
         : <img class="mt-6 max-w-full" src={media.sized.src} srcset={media.sized.srcset} sizes={media.sized.srcset ? '(max-width: 1024px) 92vw, 960px' : undefined} alt={media.alt} loading="lazy" decoding="async" />)}
-      {product.contentHtml && <div class="content-body mt-6" set:html={product.contentHtml} />}
-      {Content && <ContentBody class="content-body mt-6" locale={locale}><Content /></ContentBody>}
-      {product.extraContentHtml?.map(html => <div class="content-body mt-6" set:html={html} />)}
-      {product.faqs?.length ? <section class="mt-10">
-        <h2 class="text-2xl font-semibold">{t.products.faq}</h2>
-        <dl class="mt-4 space-y-4">{product.faqs.map(q => <div><dt class="font-semibold">{q.question}</dt><dd class="mt-1">{q.answer}</dd></div>)}</dl>
-      </section> : null}
+      {sections.length > 1 && <nav class="sticky top-0 z-10 mt-10 flex flex-wrap gap-x-8 gap-y-2 border-b bg-white py-3" aria-label={t.products.information} data-product-sections>
+        {sections.map(section => <a class="font-semibold hover:underline" href={`#product-${section.key}`} title={section.title}>{section.label}</a>)}
+      </nav>}
+      {sections.some(section => section.key === 'overview') && <section class="mt-6 scroll-mt-20" id="product-overview" aria-label={t.products.overviewTitle}>
+        {product.contentHtml && <div class="content-body" set:html={product.contentHtml} />}
+        {Content && <ContentBody class="content-body" locale={locale}><Content /></ContentBody>}
+        {product.faqs?.length ? <div class="mt-10">
+          <h2 class="text-2xl font-semibold">{t.products.faq}</h2>
+          <dl class="mt-4 space-y-4">{product.faqs.map(q => <div><dt class="font-semibold">{q.question}</dt><dd class="mt-1">{q.answer}</dd></div>)}</dl>
+        </div> : null}
+      </section>}
+      {sections.filter(section => section.html).map(section => <section class="content-body mt-10 scroll-mt-20" id={`product-${section.key}`} aria-label={section.title} set:html={section.html} />)}
       {(product.contentHtml?.includes('data-hls') || cmsMedia.some(media => media.hls)) && <HlsVideo />}
-      {product.attachments?.map(media => <p class="mt-4"><a class="underline" href={media.url}>{media.alt || media.name || t.products.download}</a></p>)}
+      {product.attachments?.length ? <section class="mt-10 scroll-mt-20" id="product-documents" aria-labelledby="product-documents-title">
+        <h2 id="product-documents-title" class="text-2xl font-semibold">{t.products.documentsTitle}</h2>
+        <ul class="mt-4 space-y-2">{product.attachments.map(media => <li><a class="underline" href={media.url}>{media.alt || media.name || t.products.download}</a></li>)}</ul>
+      </section> : null}
       <a class="button mt-8" href={contactPath(locale)}>{t.products.discuss}</a>
       <ShareLinks title={product.title} url={url} locale={locale} />
       <RelatedProducts products={relatedItems} locale={locale} />

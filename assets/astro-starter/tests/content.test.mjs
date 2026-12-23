@@ -35,6 +35,11 @@ test('RXCMS reads all pages with body fields and uses only server authentication
   assert.equal(product.attachments[0].url, 'https://media.example.com/datasheet.pdf');
   assert.ok(product.contentHtml.includes('<strong>pump</strong>'));
   assert.ok(!product.contentHtml.includes('<script'));
+  // content2 / content3 are their own sections (Packaging, Shipping); features one per line, list marker dropped.
+  assert.ok(product.packagingHtml.includes('Packaging example') && product.shippingHtml.includes('Delivery example'));
+  assert.deepEqual(product.features, ['Sample feature']);
+  const bare = mapRXEntry(items[1]);
+  assert.deepEqual([bare.packagingHtml, bare.shippingHtml, bare.features], ['', '', []]);
 });
 
 test('RXCMS stops on duplicate, truncated, changing total and wrong-language pages', async () => {

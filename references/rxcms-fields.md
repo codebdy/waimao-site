@@ -48,9 +48,9 @@ RXCMS 后台各类内容有哪些字段、公开接口返回哪些、网站模�
 | shortTitle | 短标题 | 否 | 不读 | 能：「短标题」 | `shortTitle` |
 | description | 摘要 | 否 | 页头说明、列表卡片；SEO 描述的回落 | 能：「摘要」 | `description`（必填） |
 | content | 正文（Markdown / HTML） | 否 | 产品页正文 | 能：「产品详情」页签 | `content`（必填） |
-| content2 | 包装详情 | 否 | 正文后依次显示（`extraContentHtml`） | 能：「包装详情」页签 | `content2` |
-| content3 | 交付详情 | 否 | 同上 | 能：「交付详情」页签 | `content3` |
-| features | 产品特色（文本） | 否 | 同上，按 Markdown 渲染 | 能：「特色」 | `features` |
+| content2 | 包装详情 | 否 | 产品信息的「Packaging」一节（`packagingHtml`；为空不出这一节） | 能：「包装详情」页签 | `content2` |
+| content3 | 交付详情 | 否 | 产品信息的「Shipping」一节（`shippingHtml`；为空不出） | 能：「交付详情」页签 | `content3` |
+| features | 产品特色（文本） | 否 | 一行一条，产品信息标题下的「Features」清单（`features`，行首的列表符号去掉） | 能：「特色」 | `features` |
 | medias | 图库，`[{ seqValue, altText, media }]` | 否 | 产品页图片与 Product 结构化数据 `image`；alt 取 `altText` | 能：「媒体」区块，图片 ALT 在「更多」菜单里填 | `images`（至少一张，含 `alt`） |
 | attachments | 附件（PDF 等），结构同上，仅详情或 `withContent` | 否 | 产品页下载链接，链接文字 = `altText`，没有就用文件名，再没有用「Download」 | 能：「附件」（界面不填下载名） | `attachments`（`name` 写入 `altText`） |
 | faqs | 常见问答，仅详情 | 否 | 产品页 FAQ 区块 + FAQPage 结构化数据，按 `seqValue` 排序，问答缺一不显示 | 能：「FAQs」区块（「问题」「答案」） | `faqs` |
@@ -128,7 +128,7 @@ RXCMS 后台各类内容有哪些字段、公开接口返回哪些、网站模�
 | position | 职位 | 作者页 | 能：「职位」 |
 | summary | 简介 | 作者页 | 能：「简介」 |
 | profile | 个人介绍，Markdown | 作者页正文 | 能：「个人介绍」 |
-| avatar | 头像媒体 | 作者页头像 | 能：「头像」 |
+| avatar | 头像媒体 | 作者页头像；文章卡与文章页署名旁的小头像 | 能：「头像」 |
 | email、各社媒账号（linkedIn、twitter、facebook、whatsApp 等） | 联系方式 | 不读 | 能：同名输入项 |
 | showInTeam / teamSeq | 是否显示在团队区 / 团队排序 | 不读（接口按 teamSeq 排序返回） | 能：「显示在网站团队中」「团队排序」 |
 
