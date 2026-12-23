@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import list from '../config/base-pages.mjs';
-import { checkBuild, siteFeatures } from '../scripts/check-base-pages.mjs';
+import { checkBuild, siteFeatures, checkHttps } from '../scripts/check-base-pages.mjs';
 
 const page = noindex => `<html><head><meta name="robots" content="${noindex ? 'noindex, follow' : 'index, follow'}" /></head></html>`;
 async function site(files) {
@@ -77,4 +77,21 @@ test('page blocks: no implementation fails; built but empty on every page warns 
   assert.ok(!warned.some(line => line.startsWith('FAIL')));
   const missing = await site({ ...base, ...templates, 'src/pages/posts/[slug].astro': '<ShareLinks />', 'dist/posts/a/index.html': full });
   assert.ok(checkBlocks(missing, off, blocks).some(line => line.startsWith('FAIL Post page: related articles') && line.includes('<RelatedPosts>')));
+});
+
+test('live HTTPS: http:// must redirect to https:// (FAIL), a www site\'s bare domain should end on the canonical origin (WARN)', async () => {
+  const fake = routes => async url => routes[url] ?? { status: 200, location: '' };
+  const canonical = 'https://www.example.test';
+  const good = fake({ 'http://www.example.test/': { status: 301, location: 'https://www.example.test/' },
+    'http://example.test/': { status: 301, location: 'https://example.test/' }, 'https://example.test/': { status: 308, location: 'https://www.example.test/' } });
+  assert.deepEqual((await checkHttps(canonical, good)).map(line => line.slice(0, 4)), ['OK  ', 'OK  ']);
+  // fireglass at launch: http:// answered 200 because Always Use HTTPS was off.
+  const plain = await checkHttps(canonical, fake({ 'http://example.test/': { status: 301, location: 'https://www.example.test/' } }));
+  assert.ok(plain[0].startsWith('FAIL HTTP to HTTPS') && plain[0].includes('Always Use HTTPS') && plain[0].includes('Edge Certificates'));
+  assert.ok((await checkHttps(canonical, fake({ 'http://www.example.test/': { status: 302, location: 'https://www.example.test/' } })))[0].startsWith('FAIL'), '302 is not enough');
+  // No bare domain (request fails) or one that stays on itself: a warning, never a failure.
+  const noBare = await checkHttps(canonical, async url => { if (url.includes('//example.test')) throw new Error('ENOTFOUND'); return { status: 301, location: 'https://www.example.test/' }; });
+  assert.deepEqual(noBare.map(line => line.slice(0, 4)), ['OK  ', 'WARN']);
+  // A site without www checks only the scheme.
+  assert.equal((await checkHttps('https://example.test', fake({ 'http://example.test/': { status: 308, location: 'https://example.test/' } }))).length, 1);
 });

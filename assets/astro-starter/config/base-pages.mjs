@@ -79,7 +79,7 @@ export const manualChecks = [
   { key: 'layout-widths', question: 'Every page type at 1440, 1024 and 390 px: no overlap, overflow or squeezed text?' },
   { key: 'empty-data', question: 'Empty data (no posts, an empty category, no related items, no search results): does each page show its empty state instead of a broken block or a 404?' },
   { key: 'runtime-local', question: 'Every on-demand feature (search, inquiry, 410, 500) run in the platform\'s local runtime (wrangler dev with runtime variables, not astro dev with .env), with browser navigation requests too?' },
-  { key: 'live-check', question: 'After deploying: is npm run check:live fully OK? If not, does the delivery note give the reason code and the fix (which variable, where in the dashboard)?' },
+  { key: 'live-check', question: 'After deploying: is npm run check:live fully OK (it also checks that http:// redirects to https://)? If not, does the delivery note give the reason code and the fix (which variable or switch, where in the dashboard)?' },
   { key: 'links', question: 'No dead in-site links in the build, including links inside CMS bodies (unpublished posts linked from content)?' },
   { key: 'blocks-content', question: 'Do the share, outline and related blocks actually show content on the live pages? If a related block is empty everywhere, does the delivery note give the cause and the fix?' },
   { key: 'assets', question: 'Are customer assets still missing (favicon, logo, about facts, terms text, certificates)? Are they listed for the customer instead of invented?' },

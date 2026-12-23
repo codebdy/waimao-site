@@ -13,6 +13,7 @@
   - 区块实现了，但所有同类页面上它都为空：打印醒目的 WARN，附原因和处理办法，构建不失败。
   - 最后打印人工自查表。
 - **部署后**：`npm run check:live -- <正式网址> …` 会做线上探测：
+  - `http://正式域名/` 必须 301 或 308 到 `https://`，否则 FAIL（修法：Cloudflare 域名 → SSL/TLS → 边缘证书 → 始终使用 HTTPS，见 [deployment](deployment.md)「正式域名与跳转」）；正式域名带 www 时，不带 www 的域名没落到正式域名报 WARN。
   - 每类页面各探一个地址，查状态码和 noindex。
   - 用浏览器导航请求头（`Sec-Fetch-Mode: navigate`）发请求。
   - 区块检查同上，读线上站点地图里的详情页，每类最多 30 页。

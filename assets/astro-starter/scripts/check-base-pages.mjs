@@ -1,7 +1,8 @@
 // Base page and page block check (config/base-pages.mjs; waimao-site references/base-pages.md). One data file, two modes:
 //   node scripts/check-base-pages.mjs              after `astro build` (npm run build runs it): every page type whose
 //                                                  precondition holds must exist with its noindex / sitemap rule
-//   node scripts/check-base-pages.mjs --live <url> the live site: each page type's address answers its status and noindex
+//   node scripts/check-base-pages.mjs --live <url> the live site: http:// redirects to https:// (checkHttps), and each
+//                                                  page type's address answers its status and noindex
 // Preconditions come from the site itself, never from a separate declaration: site.config.mjs inquiry.provider and
 // search.provider, on-demand routes (output 'server' or a page with prerender = false), config/removed.mjs not
 // empty, a products / posts section in src/pages. A type whose precondition does not hold is printed as SKIP with
@@ -98,7 +99,7 @@ export function navigate(url) {
       let body = '';
       response.setEncoding('utf8');
       response.on('data', chunk => { body += chunk; });
-      response.on('end', () => done({ status: response.statusCode, robots: String(response.headers['x-robots-tag'] ?? ''), body }));
+      response.on('end', () => done({ status: response.statusCode, robots: String(response.headers['x-robots-tag'] ?? ''), location: String(response.headers.location ?? ''), body }));
     });
     request.on('timeout', () => request.destroy(new Error('timeout')));
     request.on('error', failed);
@@ -148,6 +149,36 @@ export async function checkBlocksLive(origin, settings, blocks, removed = [], di
   return blockLines(blocks, siteFeatures(dir, settings, removed), type => cache.get(type), null);
 }
 
+const httpsFix = 'Fix: Cloudflare dashboard → the domain → SSL/TLS → Edge Certificates → turn on Always Use HTTPS (a domain setting, not in the Workers / Pages project; the site\'s own HSTS header does not replace it).';
+/** Live probe of the scheme and host: http:// must answer 301 / 308 to an https:// address (FAIL otherwise). For a www
+ *  site the bare domain must end on the canonical origin after at most 5 hops; WARN only, since some sites have no bare domain. */
+export async function checkHttps(origin, request = navigate) {
+  const canonical = new URL(origin);
+  const lines = [];
+  const plain = `http://${canonical.host}/`;
+  try {
+    const response = await request(plain);
+    lines.push([301, 308].includes(response.status) && /^https:\/\//i.test(response.location)
+      ? `OK   HTTP to HTTPS: ${plain} ${response.status} -> ${response.location}`
+      : `FAIL HTTP to HTTPS: ${plain} answered ${response.status}${response.location ? ` -> ${response.location}` : ''}, expected 301 or 308 to https://. ${httpsFix}`);
+  } catch (error) { lines.push(`FAIL HTTP to HTTPS: ${plain} request failed (${error.message})`); }
+  if (canonical.hostname.startsWith('www.')) {
+    let url = `http://${canonical.hostname.slice(4)}/`;
+    const start = url;
+    try {
+      let response = await request(url);
+      for (let hop = 0; hop < 5 && [301, 302, 303, 307, 308].includes(response.status) && response.location; hop++) {
+        url = new URL(response.location, url).href;
+        response = await request(url);
+      }
+      lines.push(new URL(url).origin === canonical.origin && response.status === 200
+        ? `OK   Bare domain: ${start} ends on ${url}`
+        : `WARN Bare domain: ${start} ends on ${url} (${response.status}), not on ${canonical.origin}/. If the site has a bare domain, redirect it to the canonical origin (Cloudflare redirect rule, references/deployment.md 正式域名与跳转).`);
+    } catch (error) { lines.push(`WARN Bare domain: ${start} request failed (${error.message}); fine only if the site has no bare domain.`); }
+  }
+  return lines;
+}
+
 /** Live probe: one address per page type, its status code and noindex (meta robots or X-Robots-Tag). */
 export async function checkLive(origin, settings, list, removed = [], dir = root) {
   const features = siteFeatures(dir, settings, removed);
@@ -176,7 +207,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const removed = existsSync(join(root, 'config/removed.mjs')) ? await load('config/removed.mjs') : [];
   const live = process.argv.indexOf('--live');
   const origin = live >= 0 ? new URL(process.argv[live + 1]).origin : null;
-  const lines = origin ? await checkLive(origin, settings, list, removed) : checkBuild(root, settings, list, removed);
+  const lines = origin ? [...await checkHttps(origin), ...await checkLive(origin, settings, list, removed)] : checkBuild(root, settings, list, removed);
   const blockReport = origin ? await checkBlocksLive(origin, settings, blocks, removed) : checkBlocks(root, settings, blocks, removed);
   console.log(`Base pages (${origin ? 'live' : 'build'}):\n${lines.join('\n')}\n\nPage blocks:\n${blockReport.join('\n')}`);
   const warnings = blockReport.filter(line => line.startsWith('WARN'));
